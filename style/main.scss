@@ -19,6 +19,7 @@ $success: #037d50;
 $success-secondary: #025C50;
 $warning: #E8A33D;
 $danger: #FF6B5B;
+$danger-darker: #EE5B5B;
 $info: #6BA8E8;
 
 // Type
@@ -121,6 +122,25 @@ main {
   }
 }
 
+.button-danger {
+  display: inline-block;
+  padding: 0.75rem 1.75rem;
+  border: none;
+  border-radius: 6px;
+  background-color: $danger;
+  color: $text-primary;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+
+  &:hover {
+    background-color: $danger-darker;
+    color: $surface-sunken;
+  }
+}
+
 .button-default {
   display: inline-block;
   padding: 0.75rem 1.75rem;
@@ -156,6 +176,15 @@ main {
   &:hover {
     background-color: $success-secondary;
   }
+}
+
+.text-center {
+  text-align: center;
+}
+
+.button-right {
+  display: flex;
+  margin-left: auto;
 }
 
 .features {
@@ -504,6 +533,7 @@ main {
     // Long names are cut to two lines with an ellipsis
     display: -webkit-box;
     -webkit-line-clamp: 2;
+    line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
@@ -556,6 +586,72 @@ main {
   &.toast-error {
     border-left: 4px solid $danger;
   }
+}
+
+.file-info {
+  text-align: center;
+
+  svg {
+    width: 56px;
+    height: 56px;
+  }
+
+  .flex-reverse {
+    gap: 5px;
+  }
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 950; // above the drop overlays (900), below toasts (1000)
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba($surface-sunken, 0.75);
+  backdrop-filter: blur(4px);
+  animation: modal-fade 150ms ease;
+}
+
+.modal-close {
+  display: flex;
+  margin-left: auto;
+  background: none;
+  border: none;
+  color: $text-secondary;
+  cursor: pointer;
+  padding: 0.25rem;
+  border-radius: 6px;
+
+  &:hover {
+    color: $brand-bright;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $brand-bright;
+  }
+}
+
+@keyframes modal-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.flex-reverse {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.modal {
+  width: min(520px, 100%);
+  max-height: 80vh;
+  overflow-y: auto;
+  padding: 1rem;
+  background: $surface-overlay;
+  border-radius: 12px;
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.45);
 }
 
 @keyframes toast-in {

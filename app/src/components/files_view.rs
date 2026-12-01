@@ -1,7 +1,7 @@
 use domain::files::UserFile;
 use leptos::prelude::*;
 
-use crate::components::{file_info::FileInfo, svg::empty_files::EmptyFilesIcon};
+use crate::components::{file_preview::FilePreview, svg::empty_files::EmptyFilesIcon};
 
 #[component]
 pub fn FileView(files: Resource<Result<Vec<UserFile>, ServerFnError>>) -> impl IntoView {
@@ -18,7 +18,7 @@ pub fn FileView(files: Resource<Result<Vec<UserFile>, ServerFnError>>) -> impl I
                                     <div class="files">
                                         {files
                                             .into_iter()
-                                            .map(|f| view! { <FileInfo file=f /> })
+                                            .map(|f| view! { <FilePreview file=f /> })
                                             .collect_view()
                                             .into_any()}
                                     </div>

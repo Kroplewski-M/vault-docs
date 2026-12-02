@@ -186,15 +186,6 @@ main {
   }
 }
 
-.text-center {
-  text-align: center;
-}
-
-.button-right {
-  display: flex;
-  margin-left: auto;
-}
-
 .features {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -675,20 +666,21 @@ main {
   }
 }
 
-.file-info {
+// Shared modal layout: icon tile + title header, content, actions footer
+.modal-content {
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
 }
 
-.file-info-header {
+.modal-header {
   display: flex;
   align-items: center;
   gap: 0.9rem;
   padding-right: 2rem; // room for the close button
 }
 
-.file-info-icon {
+.modal-icon {
   flex-shrink: 0;
   display: grid;
   place-items: center;
@@ -704,7 +696,7 @@ main {
   }
 }
 
-.file-info-title {
+.modal-title {
   min-width: 0; // lets the ellipsis work inside flex
   display: flex;
   flex-direction: column;
@@ -743,7 +735,7 @@ main {
     gap: 1rem;
     padding: 0.7rem 0.9rem;
 
-    & + div {
+    &+div {
       border-top: 1px solid rgba(#fff, 0.05);
     }
   }
@@ -761,10 +753,46 @@ main {
   }
 }
 
-.file-info-actions {
+.modal-subtitle {
+  margin: 0;
+  font-size: 0.9rem;
+  color: $text-muted;
+  overflow-wrap: anywhere;
+
+  span {
+    font-family: $font-mono;
+    color: $text-secondary;
+  }
+}
+
+.modal-actions {
   display: flex;
   justify-content: flex-end;
   gap: 0.6rem;
+}
+
+.button-ghost {
+  display: inline-block;
+  padding: 0.75rem 1.5rem;
+  border: 1px solid rgba(#fff, 0.12);
+  border-radius: 6px;
+  background: transparent;
+  color: $text-secondary;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+
+  &:hover {
+    background: $surface-raised;
+    border-color: rgba(#fff, 0.2);
+    color: $text-primary;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $brand-bright;
+    outline-offset: 2px;
+  }
 }
 
 .button-ghost-danger {

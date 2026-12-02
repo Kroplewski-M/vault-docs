@@ -3,6 +3,7 @@ pub mod empty_files;
 pub mod folder;
 pub mod key;
 pub mod lock;
+pub mod logout;
 pub mod md;
 pub mod pdf;
 pub mod search;

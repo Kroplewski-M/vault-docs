@@ -34,6 +34,10 @@ impl FileService {
         }
     }
     pub async fn fetch_user_files(&self, user_id: &Uuid) -> Result<Vec<UserFile>> {
+        //wait in debug mode so you see the loading skeleton
+        #[cfg(debug_assertions)]
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+
         self.file_repo
             .get_files_metadata_for_user(user_id)
             .await

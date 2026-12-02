@@ -29,12 +29,12 @@ pub fn FilePreview(file: UserFile) -> impl IntoView {
             <small>{format_size(file.size)}</small>
         </button>
         <Modal open=show_info>
-            <div class="file-info">
-                <header class="file-info-header">
-                    <div class="file-info-icon">
+            <div class="modal-content">
+                <header class="modal-header">
+                    <div class="modal-icon">
                         <FileIcon file_name=name.clone() />
                     </div>
-                    <div class="file-info-title">
+                    <div class="modal-title">
                         <h3 title=name.clone()>{name.clone()}</h3>
                         <span class="file-info-badge">{ext.clone()}</span>
                     </div>
@@ -49,7 +49,7 @@ pub fn FilePreview(file: UserFile) -> impl IntoView {
                         <dd>{ext.clone()}</dd>
                     </div>
                 </dl>
-                <div class="file-info-actions">
+                <div class="modal-actions">
                     <button class="button-ghost-danger">"Delete"</button>
                     <button class="button-default">"Download"</button>
                 </div>

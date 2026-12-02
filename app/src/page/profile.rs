@@ -1,4 +1,7 @@
-use crate::{components::modal::Modal, server_functions::user::get_user_email};
+use crate::{
+    components::{modal::Modal, svg::logout::LogoutIcon},
+    server_functions::user::get_user_email,
+};
 use leptos::prelude::*;
 
 #[component]
@@ -16,14 +19,38 @@ pub fn Profile() -> impl IntoView {
             })}
         </Transition>
         <button on:click=move |_| show_logout.set(true) class="button-default">
-            "logout"
+            "Log out"
         </button>
         <Modal open=show_logout>
-            <form method="post" action="/auth/logout">
-                <h3 class="text-center">Are you sure you want to log out?</h3>
-                <button type="submit" class="button-default button-right">
-                    "logout"
-                </button>
+            <form method="post" action="/auth/logout" class="modal-content">
+                <header class="modal-header">
+                    <div class="modal-icon">
+                        <LogoutIcon />
+                    </div>
+                    <div class="modal-title">
+                        <h3>"Log out?"</h3>
+                        {move || {
+                            user.get()
+                                .and_then(Result::ok)
+                                .flatten()
+                                .map(|email| {
+                                    view! {
+                                        <p class="modal-subtitle">
+                                            "You're signed in as " <span>{email}</span>
+                                        </p>
+                                    }
+                                })
+                        }}
+                    </div>
+                </header>
+                <div class="modal-actions">
+                    <button type="button" class="button-ghost" on:click=move |_| show_logout.set(false)>
+                        "Cancel"
+                    </button>
+                    <button type="submit" class="button-default">
+                        "Log out"
+                    </button>
+                </div>
             </form>
         </Modal>
     }

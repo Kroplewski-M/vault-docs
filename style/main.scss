@@ -1,7 +1,8 @@
 // Brand
-$brand-deep: #78131F; // fills only — buttons, badges, logo mark
-$brand-bright: #E46776; // 5.0:1 on surface-base — links, icons, focus rings
-$brand-tint: rgba(120, 19, 31, 0.18); // selected-row wash
+$brand: #8A55FF; // main brand colour — accents, tints
+$brand-deep: #7B45F5; // button fills — 4.5:1 with $text-primary on top
+$brand-bright: #B49BFF; // 6.9:1 on surface-base — links, icons, focus rings
+$brand-tint: rgba($brand, 0.18); // selected-row wash, icon tiles
 
 // Elevation (deepest → highest)
 $surface-sunken: #1A1A1A; // page canvas, table gutters
@@ -10,9 +11,9 @@ $surface-raised: #2B2A2A; // cards, file rows
 $surface-overlay: #363434; // modals, dropdowns, hover
 
 // Text
-$text-primary: #FFE3DC; // 13.1:1
-$text-secondary: #D5BBB5; //  8.8:1
-$text-muted: #9A8A86; //  4.6:1 — timestamps, file sizes
+$text-primary: #F1EDFA; // 13.8:1
+$text-secondary: #C9C1DB; //  9.2:1
+$text-muted: #958DA8; //  5.0:1 — timestamps, file sizes
 $text-neutral: #EDEDEB; // document preview panes
 // Semantic
 $success: #037d50;
@@ -41,14 +42,21 @@ h4 {
   font-family: $font-heading;
 }
 
-$nav-height: 100px;
+$nav-height: 64px;
 
 nav {
-  background-color: $brand-deep;
-  width: 100vw;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  box-sizing: border-box;
+  width: 100%;
   height: $nav-height;
+  padding: 0 1.5rem;
   display: flex;
   justify-content: space-between;
+  background-color: rgba($surface-sunken, 0.85);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid rgba(#fff, 0.06);
 }
 
 .profileIcon {
@@ -176,15 +184,6 @@ main {
   &:hover {
     background-color: $success-secondary;
   }
-}
-
-.text-center {
-  text-align: center;
-}
-
-.button-right {
-  display: flex;
-  margin-left: auto;
 }
 
 .features {
@@ -470,59 +469,109 @@ main {
   color: $text-primary;
 }
 
+// Vault page layout
+.vault {
+  padding: 2.5rem 0 4rem;
+}
+
+.vault-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+
+  h1 {
+    margin: 0;
+    font-size: clamp(1.6rem, 3vw, 2.1rem);
+    letter-spacing: -0.02em;
+  }
+}
+
+.vault-subtitle {
+  margin: 0.35rem 0 0;
+  font-family: $font-mono;
+  font-size: 0.85rem;
+  color: $text-muted;
+}
+
+.vault-panel {
+  min-height: 50vh;
+  padding: 1.25rem;
+  background: $surface-sunken;
+  border: 1px solid rgba(#fff, 0.04);
+  border-radius: 16px;
+}
+
 .empty_files {
-  position: fixed;
-  inset: $nav-height 0 0 0; // the area below the nav
+  min-height: 45vh;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 1rem;
+  gap: 0.75rem;
+  border: 2px dashed $surface-overlay;
+  border-radius: 12px;
   color: $text-muted;
-  pointer-events: none; // clicks still reach the page underneath
+  text-align: center;
 
   svg {
-    width: 160px;
-    height: 160px;
+    width: 120px;
+    height: 120px;
     color: $brand-bright;
   }
 
   p {
     margin: 0;
     font-family: $font-heading;
-    font-size: 1.5rem;
+    font-size: 1.4rem;
+    color: $text-secondary;
+  }
+
+  small {
+    font-size: 0.9rem;
   }
 }
 
 // File manager style grid of uploaded files
 .files {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
-  gap: 0.75rem;
-  padding: 1.5rem 0;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 1rem;
 }
 
 .file {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.9rem 0.5rem 0.75rem;
-  border-radius: 10px;
-  border: 1px solid transparent;
+  gap: 0.4rem;
+  padding: 1rem 0.6rem 0.8rem;
+  border-radius: 12px;
+  border: 1px solid rgba(#fff, 0.04);
+  background: $surface-raised;
+  color: inherit;
+  font: inherit;
   cursor: pointer;
   user-select: none;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease,
+    transform 0.15s ease, box-shadow 0.15s ease;
 
   svg {
     width: 56px;
     height: 56px;
     flex-shrink: 0;
+    margin-bottom: 0.2rem;
     color: $brand-bright;
-    transition: transform 0.15s ease;
   }
 
-  p {
+  small {
+    font-family: $font-mono;
+    font-size: 0.72rem;
+    color: $text-muted;
+  }
+
+  .file-name {
     margin: 0;
     width: 100%;
     font-size: 0.85rem;
@@ -539,14 +588,12 @@ main {
   }
 
   &:hover {
-    background-color: $surface-raised;
-    border-color: $surface-overlay;
+    background-color: $surface-overlay;
+    border-color: rgba($brand-bright, 0.35);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
 
-    svg {
-      transform: translateY(-2px);
-    }
-
-    p {
+    .file-name {
       color: $text-primary;
     }
   }
@@ -554,6 +601,37 @@ main {
   &:focus-visible {
     outline: 2px solid $brand-bright;
     outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &:hover {
+      transform: none;
+    }
+  }
+}
+
+// Loading placeholder cards
+.file.skeleton {
+  height: 130px;
+  box-sizing: border-box;
+  background: linear-gradient(90deg, $surface-raised 25%, $surface-overlay 50%, $surface-raised 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.2s linear infinite;
+  cursor: default;
+  pointer-events: none;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+
+  to {
+    background-position: -200% 0;
   }
 }
 
@@ -588,16 +666,155 @@ main {
   }
 }
 
-.file-info {
-  text-align: center;
+// Shared modal layout: icon tile + title header, content, actions footer
+.modal-content {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding-right: 2rem; // room for the close button
+}
+
+.modal-icon {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  background: $brand-tint;
 
   svg {
-    width: 56px;
-    height: 56px;
+    width: 34px;
+    height: 34px;
+    color: $brand-bright;
+  }
+}
+
+.modal-title {
+  min-width: 0; // lets the ellipsis work inside flex
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+
+  h3 {
+    margin: 0;
+    max-width: 100%;
+    font-size: 1.15rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.file-info-badge {
+  padding: 0.1rem 0.45rem;
+  border-radius: 4px;
+  background: $surface-raised;
+  font-family: $font-mono;
+  font-size: 0.7rem;
+  letter-spacing: 0.05em;
+  color: $text-muted;
+}
+
+.file-info-details {
+  margin: 0;
+  border-radius: 10px;
+  background: $surface-sunken;
+  overflow: hidden;
+
+  div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.7rem 0.9rem;
+
+    &+div {
+      border-top: 1px solid rgba(#fff, 0.05);
+    }
   }
 
-  .flex-reverse {
-    gap: 5px;
+  dt {
+    color: $text-muted;
+    font-size: 0.9rem;
+  }
+
+  dd {
+    margin: 0;
+    font-family: $font-mono;
+    font-size: 0.85rem;
+    color: $text-primary;
+  }
+}
+
+.modal-subtitle {
+  margin: 0;
+  font-size: 0.9rem;
+  color: $text-muted;
+  overflow-wrap: anywhere;
+
+  span {
+    font-family: $font-mono;
+    color: $text-secondary;
+  }
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+}
+
+.button-ghost {
+  display: inline-block;
+  padding: 0.75rem 1.5rem;
+  border: 1px solid rgba(#fff, 0.12);
+  border-radius: 6px;
+  background: transparent;
+  color: $text-secondary;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+
+  &:hover {
+    background: $surface-raised;
+    border-color: rgba(#fff, 0.2);
+    color: $text-primary;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $brand-bright;
+    outline-offset: 2px;
+  }
+}
+
+.button-ghost-danger {
+  display: inline-block;
+  padding: 0.75rem 1.5rem;
+  border: 1px solid rgba($danger, 0.45);
+  border-radius: 6px;
+  background: transparent;
+  color: $danger;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+
+  &:hover {
+    background: rgba($danger, 0.12);
+    border-color: $danger;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $brand-bright;
+    outline-offset: 2px;
   }
 }
 
@@ -615,8 +832,10 @@ main {
 }
 
 .modal-close {
+  position: absolute;
+  top: 0.9rem;
+  right: 0.9rem;
   display: flex;
-  margin-left: auto;
   background: none;
   border: none;
   color: $text-secondary;
@@ -645,12 +864,15 @@ main {
 }
 
 .modal {
-  width: min(520px, 100%);
+  position: relative; // anchors .modal-close
+  box-sizing: border-box;
+  width: min(460px, 100%);
   max-height: 80vh;
   overflow-y: auto;
-  padding: 1rem;
-  background: $surface-overlay;
-  border-radius: 12px;
+  padding: 1.5rem;
+  background: $surface-base;
+  border: 1px solid rgba(#fff, 0.06);
+  border-radius: 16px;
   box-shadow: 0 24px 48px rgba(0, 0, 0, 0.45);
 }
 

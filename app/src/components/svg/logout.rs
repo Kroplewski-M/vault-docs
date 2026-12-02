@@ -1,0 +1,14 @@
+use leptos::prelude::*;
+
+#[component]
+pub fn LogoutIcon(#[prop(optional, into)] class: String) -> impl IntoView {
+    view! {
+        <svg class=class viewBox="0 0 24 24" width="24" height="24">
+            <g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 4h-7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7" />
+                <path d="M10 12h10" />
+                <path d="M16.5 8.5 20 12l-3.5 3.5" />
+            </g>
+        </svg>
+    }
+}

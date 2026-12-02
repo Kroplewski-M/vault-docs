@@ -11,21 +11,46 @@ use crate::components::{
 #[component]
 pub fn FilePreview(file: UserFile) -> impl IntoView {
     let name = file.full_name.clone();
+    let ext = Path::new(&name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("file")
+        .to_uppercase();
     let show_info = RwSignal::new(false);
     view! {
-        <div title=name.clone() class="file" on:click=move |_| show_info.set(true)>
+        <button
+            type="button"
+            title=name.clone()
+            class="file"
+            on:click=move |_| show_info.set(true)
+        >
             <FileIcon file_name=name.clone() />
-            <p>{name.clone()}</p>
-        </div>
+            <span class="file-name">{name.clone()}</span>
+            <small>{format_size(file.size)}</small>
+        </button>
         <Modal open=show_info>
-            <div class="file-info">
-                <h3>"File Information"</h3>
-                <hr />
-                <FileIcon file_name=name.clone() />
-                <p>"Name: "{name.clone()}</p>
-                <p>"Size: "{format_size(file.size)}</p>
-                <div class="flex-reverse">
-                    <button class="button-danger">"Delete"</button>
+            <div class="modal-content">
+                <header class="modal-header">
+                    <div class="modal-icon">
+                        <FileIcon file_name=name.clone() />
+                    </div>
+                    <div class="modal-title">
+                        <h3 title=name.clone()>{name.clone()}</h3>
+                        <span class="file-info-badge">{ext.clone()}</span>
+                    </div>
+                </header>
+                <dl class="file-info-details">
+                    <div>
+                        <dt>"Size"</dt>
+                        <dd>{format_size(file.size)}</dd>
+                    </div>
+                    <div>
+                        <dt>"Type"</dt>
+                        <dd>{ext.clone()}</dd>
+                    </div>
+                </dl>
+                <div class="modal-actions">
+                    <button class="button-ghost-danger">"Delete"</button>
                     <button class="button-default">"Download"</button>
                 </div>
             </div>

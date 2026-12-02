@@ -113,16 +113,16 @@ pub fn Vault() -> impl IntoView {
                     <h1>"My Vault"</h1>
                     <p class="vault-subtitle">
                         <Transition fallback=|| "—">
-                            {move || {
+                            {move || Suspend::new(async move {
                                 files
-                                    .get()
-                                    .and_then(Result::ok)
+                                    .await
+                                    .ok()
                                     .map(|f| {
                                         let total: i64 = f.iter().map(|f| f.size).sum();
                                         let noun = if f.len() == 1 { "file" } else { "files" };
                                         format!("{} {noun} · {}", f.len(), format_size(total))
                                     })
-                            }}
+                            })}
                         </Transition>
                     </p>
                 </div>

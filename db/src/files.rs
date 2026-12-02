@@ -33,7 +33,8 @@ impl FilesRepoTrait for FilesRepo {
         let files: Vec<UserFile> = sqlx::query_as(
             "SELECT id, original_name || '.' || ext AS full_name, size 
              from files 
-             WHERE user_id = $1",
+             WHERE user_id = $1
+             ORDER BY full_name",
         )
         .bind(user_id)
         .fetch_all(&self.pool)

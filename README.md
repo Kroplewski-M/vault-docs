@@ -1,3 +1,5 @@
+<img width="200" height="200" alt="favicon" src="https://github.com/user-attachments/assets/9126dea4-12c5-42a5-a788-ce1c53f29102" />
+
 # VaultDocs
 
 A secure, cloud-native document management platform built with Rust, Leptos, and AWS.

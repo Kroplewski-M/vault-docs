@@ -1,7 +1,8 @@
 // Brand
-$brand-deep: #78131F; // fills only — buttons, badges, logo mark
-$brand-bright: #E46776; // 5.0:1 on surface-base — links, icons, focus rings
-$brand-tint: rgba(120, 19, 31, 0.18); // selected-row wash
+$brand: #8A55FF; // main brand colour — accents, tints
+$brand-deep: #7B45F5; // button fills — 4.5:1 with $text-primary on top
+$brand-bright: #B49BFF; // 6.9:1 on surface-base — links, icons, focus rings
+$brand-tint: rgba($brand, 0.18); // selected-row wash, icon tiles
 
 // Elevation (deepest → highest)
 $surface-sunken: #1A1A1A; // page canvas, table gutters
@@ -10,9 +11,9 @@ $surface-raised: #2B2A2A; // cards, file rows
 $surface-overlay: #363434; // modals, dropdowns, hover
 
 // Text
-$text-primary: #FFE3DC; // 13.1:1
-$text-secondary: #D5BBB5; //  8.8:1
-$text-muted: #9A8A86; //  4.6:1 — timestamps, file sizes
+$text-primary: #F1EDFA; // 13.8:1
+$text-secondary: #C9C1DB; //  9.2:1
+$text-muted: #958DA8; //  5.0:1 — timestamps, file sizes
 $text-neutral: #EDEDEB; // document preview panes
 // Semantic
 $success: #037d50;

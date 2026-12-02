@@ -1,4 +1,7 @@
-use domain::files::{FileFormat, UploadedFile};
+use domain::{
+    files::{FileFormat, UploadedFile},
+    helpers::format_size,
+};
 use leptos::{ev, prelude::*};
 use leptos_meta::Title;
 
@@ -104,17 +107,40 @@ pub fn Vault() -> impl IntoView {
     });
     view! {
         <Title formatter=|text| format!("{text} - My Vault") />
-        <h1>"My Vault"</h1>
-        <button
-            class="button-default"
-            on:click=move |_| {
-                if let Some(input) = file_input.get() {
-                    input.click();
-                }
-            }
-        >
-            "Upload Files"
-        </button>
+        <section class="vault">
+            <header class="vault-header">
+                <div>
+                    <h1>"My Vault"</h1>
+                    <p class="vault-subtitle">
+                        <Transition fallback=|| "—">
+                            {move || {
+                                files
+                                    .get()
+                                    .and_then(Result::ok)
+                                    .map(|f| {
+                                        let total: i64 = f.iter().map(|f| f.size).sum();
+                                        let noun = if f.len() == 1 { "file" } else { "files" };
+                                        format!("{} {noun} · {}", f.len(), format_size(total))
+                                    })
+                            }}
+                        </Transition>
+                    </p>
+                </div>
+                <button
+                    class="button-default"
+                    on:click=move |_| {
+                        if let Some(input) = file_input.get() {
+                            input.click();
+                        }
+                    }
+                >
+                    "Upload files"
+                </button>
+            </header>
+            <div class="vault-panel">
+                <FileView files />
+            </div>
+        </section>
         <input
             type="file"
             multiple
@@ -144,6 +170,5 @@ pub fn Vault() -> impl IntoView {
             uploading_files=uploading_files
             loaded_files=files
         />
-        <FileView files />
     }
 }

@@ -7,7 +7,11 @@ use crate::components::{file_preview::FilePreview, svg::empty_files::EmptyFilesI
 pub fn FileView(files: Resource<Result<Vec<UserFile>, ServerFnError>>) -> impl IntoView {
     view! {
         <Suspense fallback=|| {
-            view! { <p>"Loading..."</p> }
+            view! {
+                <div class="files" aria-busy="true" aria-label="Loading files">
+                    {(0..8).map(|_| view! { <div class="file skeleton"></div> }).collect_view()}
+                </div>
+            }
         }>
             {move || Suspend::new(async move {
                 match files.await {
@@ -30,6 +34,7 @@ pub fn FileView(files: Resource<Result<Vec<UserFile>, ServerFnError>>) -> impl I
                                     <div class="empty_files">
                                         <EmptyFilesIcon />
                                         <p>"No Files Added"</p>
+                                        <small>"Drag files anywhere or click Upload files"</small>
                                     </div>
                                 }
                                     .into_any()

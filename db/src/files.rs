@@ -22,10 +22,38 @@ pub trait FilesRepoTrait: Send + Sync {
         &self,
         user_id: &Uuid,
     ) -> Result<Vec<UserFile>, sqlx::Error>;
+    async fn get_file_for_user(
+        &self,
+        file_id: &Uuid,
+        user_id: &Uuid,
+    ) -> Result<FileMetaData, sqlx::Error>;
 }
 
 #[async_trait]
 impl FilesRepoTrait for FilesRepo {
+    async fn get_file_for_user(
+        &self,
+        file_id: &Uuid,
+        user_id: &Uuid,
+    ) -> Result<FileMetaData, sqlx::Error> {
+        let file: FileMetaData = sqlx::query_as(
+            "SELECT id, 
+             original_name,
+             ext,
+             mime_type,
+             size,
+             user_id,
+             encrypted_key AS enc_key,
+             nonce,
+             enc_version
+            ",
+        )
+        .bind(file_id)
+        .bind(user_id)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(file)
+    }
     async fn get_files_metadata_for_user(
         &self,
         user_id: &Uuid,

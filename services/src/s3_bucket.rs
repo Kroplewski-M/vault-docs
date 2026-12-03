@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use aws_sdk_s3::Client;
 
-use crate::load_aws_config;
+use crate::{Result, error::internal, load_aws_config};
 
 #[derive(Clone)]
 pub struct S3BucketService {
@@ -10,7 +10,8 @@ pub struct S3BucketService {
 }
 #[async_trait]
 pub trait S3BucketServiceTrait: Send + Sync {
-    async fn upload(&self, key: &str, bytes: Vec<u8>) -> Result<(), aws_sdk_s3::Error>;
+    async fn upload(&self, key: &str, bytes: Vec<u8>) -> Result<()>;
+    async fn download(&self, key: &str) -> Result<Vec<u8>>;
 }
 
 impl S3BucketService {
@@ -25,14 +26,29 @@ impl S3BucketService {
 }
 #[async_trait]
 impl S3BucketServiceTrait for S3BucketService {
-    async fn upload(&self, key: &str, bytes: Vec<u8>) -> Result<(), aws_sdk_s3::Error> {
+    async fn upload(&self, key: &str, bytes: Vec<u8>) -> Result<()> {
         self.client
             .put_object()
             .bucket(&self.bucket_name)
             .key(key)
             .body(bytes.into())
             .send()
-            .await?;
+            .await
+            .map_err(internal)?;
+
         Ok(())
+    }
+    async fn download(&self, key: &str) -> Result<Vec<u8>> {
+        let object = self
+            .client
+            .get_object()
+            .bucket(&self.bucket_name)
+            .key(key)
+            .send()
+            .await
+            .map_err(internal)?;
+
+        let bytes = object.body.collect().await.map_err(internal)?;
+        Ok(bytes.into_bytes().to_vec())
     }
 }

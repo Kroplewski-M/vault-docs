@@ -24,7 +24,14 @@ pub async fn download_file(
             (header::CONTENT_TYPE, "application/octet-stream".to_string()),
             (
                 header::CONTENT_DISPOSITION,
-                format!("attachment; filename=\"{}\"", file_info.file_name),
+                format!(
+                    "attachment; filename=\"{}\"",
+                    file_info
+                        .file_name
+                        .replace("\\", "")
+                        .replace("\"", "")
+                        .replace("'", "")
+                ),
             ),
         ],
         file_info.bytes,

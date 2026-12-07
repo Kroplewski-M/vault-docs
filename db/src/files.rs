@@ -46,6 +46,9 @@ impl FilesRepoTrait for FilesRepo {
              encrypted_key AS enc_key,
              nonce,
              enc_version
+             FROM files
+             WHERE id = $1
+             AND user_id = $2
             ",
         )
         .bind(file_id)

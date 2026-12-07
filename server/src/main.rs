@@ -14,6 +14,7 @@ use crate::{
     config::Config,
     routes::{
         auth::{callback, login, logout},
+        files::download_file,
         health::health,
     },
     state::AppState,
@@ -54,7 +55,11 @@ async fn main() {
     let session = SessionService::new(SessionRepo::new(pool)); // pool stops here
     let auth = AuthService::new(&config.cognito, users.clone(), session.clone()).await;
 
-    let state = AppState { config, auth };
+    let state = AppState {
+        config,
+        auth,
+        file_service: file_service.clone(),
+    };
 
     // Generate the list of routes in your Leptos App
     let routes = generate_route_list(App);
@@ -64,6 +69,7 @@ async fn main() {
         .route("/auth/login", get(login))
         .route("/auth/callback", get(callback))
         .route("/auth/logout", post(logout))
+        .route("/api/files/{file_id}/download", get(download_file))
         .leptos_routes_with_context(
             &state,
             routes,

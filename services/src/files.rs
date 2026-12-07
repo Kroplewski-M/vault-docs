@@ -6,7 +6,9 @@ use aes_gcm::{
 };
 use db::files::FilesRepoTrait;
 use domain::{
-    files::{EncryptedFileMetaData, FileMetaData, FileStatus, UploadedFile, UserFile},
+    files::{
+        DownloadedFile, EncryptedFileMetaData, FileMetaData, FileStatus, UploadedFile, UserFile,
+    },
     models::EncVersion,
 };
 use uuid::Uuid;
@@ -33,7 +35,11 @@ impl FileService {
             kms_service,
         }
     }
-    pub async fn get_bytes_for_file(&self, user_id: &Uuid, file_id: &Uuid) -> Result<Vec<u8>> {
+    pub async fn get_bytes_for_file(
+        &self,
+        user_id: &Uuid,
+        file_id: &Uuid,
+    ) -> Result<DownloadedFile> {
         let file_data = self
             .file_repo
             .get_file_for_user(file_id, user_id)
@@ -58,7 +64,10 @@ impl FileService {
                 },
             )
             .map_err(internal)?;
-        Ok(file_bytes)
+        Ok(DownloadedFile {
+            file_name: file_data.original_name + "." + &file_data.ext,
+            bytes: file_bytes,
+        })
     }
     pub async fn fetch_user_files(&self, user_id: &Uuid) -> Result<Vec<UserFile>> {
         //wait in debug mode so you see the loading skeleton

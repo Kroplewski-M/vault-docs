@@ -1,0 +1,32 @@
+use axum::{
+    Extension,
+    extract::{Path, State},
+    http::{StatusCode, header},
+    response::IntoResponse,
+};
+use domain::models::CurrentUser;
+use uuid::Uuid;
+
+use crate::state::AppState;
+
+pub async fn download_file(
+    State(state): State<AppState>,
+    user: Extension<CurrentUser>,
+    Path(file_id): Path<Uuid>,
+) -> Result<impl IntoResponse, StatusCode> {
+    let file_info = state
+        .file_service
+        .get_bytes_for_file(&user.id, &file_id)
+        .await
+        .map_err(|_| StatusCode::NOT_FOUND)?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/octet-stream".to_string()),
+            (
+                header::CONTENT_DISPOSITION,
+                format!("attachment; filename=\"{}\"", file_info.file_name),
+            ),
+        ],
+        file_info.bytes,
+    ))
+}

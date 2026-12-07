@@ -18,12 +18,7 @@ pub fn FilePreview(file: UserFile) -> impl IntoView {
         .to_uppercase();
     let show_info = RwSignal::new(false);
     view! {
-        <button
-            type="button"
-            title=name.clone()
-            class="file"
-            on:click=move |_| show_info.set(true)
-        >
+        <button type="button" title=name.clone() class="file" on:click=move |_| show_info.set(true)>
             <FileIcon file_name=name.clone() />
             <span class="file-name">{name.clone()}</span>
             <small>{format_size(file.size)}</small>
@@ -51,7 +46,13 @@ pub fn FilePreview(file: UserFile) -> impl IntoView {
                 </dl>
                 <div class="modal-actions">
                     <button class="button-ghost-danger">"Delete"</button>
-                    <button class="button-default">"Download"</button>
+                    <a
+                        href=format!("/api/files/{}/download", file.id)
+                        download
+                        class="button-default"
+                    >
+                        "Download"
+                    </a>
                 </div>
             </div>
         </Modal>

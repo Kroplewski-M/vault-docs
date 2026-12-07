@@ -6,7 +6,9 @@ use aes_gcm::{
 };
 use db::files::FilesRepoTrait;
 use domain::{
-    files::{EncryptedFileMetaData, FileMetaData, FileStatus, UploadedFile, UserFile},
+    files::{
+        DownloadedFile, EncryptedFileMetaData, FileMetaData, FileStatus, UploadedFile, UserFile,
+    },
     models::EncVersion,
 };
 use uuid::Uuid;
@@ -32,6 +34,40 @@ impl FileService {
             s3_service,
             kms_service,
         }
+    }
+    pub async fn get_bytes_for_file(
+        &self,
+        user_id: &Uuid,
+        file_id: &Uuid,
+    ) -> Result<DownloadedFile> {
+        let file_data = self
+            .file_repo
+            .get_file_for_user(file_id, user_id)
+            .await
+            .map_err(internal)?;
+
+        let encrypted_file = self.s3_service.download(&file_data.id.to_string()).await?;
+        let decrypted_key = self
+            .kms_service
+            .decrypt_data_key(&file_data.id.to_string(), &file_data.enc_key)
+            .await
+            .map_err(internal)?;
+        let ciphper = Aes256Gcm::new_from_slice(&decrypted_key).map_err(internal)?;
+        let nonce =
+            aes_gcm::aead::Nonce::<Aes256Gcm>::try_from(file_data.nonce).map_err(internal)?;
+        let file_bytes = ciphper
+            .decrypt(
+                &nonce,
+                Payload {
+                    msg: &encrypted_file,
+                    aad: file_data.id.as_bytes(),
+                },
+            )
+            .map_err(internal)?;
+        Ok(DownloadedFile {
+            file_name: file_data.original_name + "." + &file_data.ext,
+            bytes: file_bytes,
+        })
     }
     pub async fn fetch_user_files(&self, user_id: &Uuid) -> Result<Vec<UserFile>> {
         //wait in debug mode so you see the loading skeleton
@@ -130,6 +166,7 @@ mod tests {
     use std::sync::Mutex;
 
     use super::*;
+    use crate::Result;
     use aws_sdk_s3::types::error::NoSuchBucket;
     use db::{
         files::FilesRepo,
@@ -149,18 +186,17 @@ mod tests {
 
     #[async_trait::async_trait]
     impl S3BucketServiceTrait for FakeS3 {
-        async fn upload(
-            &self,
-            key: &str,
-            bytes: Vec<u8>,
-        ) -> std::result::Result<(), aws_sdk_s3::Error> {
+        async fn upload(&self, key: &str, bytes: Vec<u8>) -> Result<()> {
             self.uploaded.lock().unwrap().push((key.to_string(), bytes));
             if self.fail {
-                return Err(aws_sdk_s3::Error::NoSuchBucket(
-                    NoSuchBucket::builder().build(),
+                return Err(Error::Internal(
+                    aws_sdk_s3::Error::NoSuchBucket(NoSuchBucket::builder().build()).to_string(),
                 ));
             }
             Ok(())
+        }
+        async fn download(&self, key: &str) -> Result<Vec<u8>> {
+            Ok(Vec::<u8>::new())
         }
     }
 

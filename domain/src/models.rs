@@ -13,7 +13,7 @@ pub struct CurrentUser {
     pub id: Uuid,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "sqlx", derive(sqlx::Type))]
 #[repr(i16)] // SMALLINT
 pub enum EncVersion {

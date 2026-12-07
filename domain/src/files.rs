@@ -222,6 +222,10 @@ impl UploadedFile {
         }
     }
 }
+pub struct DownloadedFile {
+    pub file_name: String,
+    pub bytes: Vec<u8>,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
@@ -230,7 +234,8 @@ pub struct UserFile {
     pub full_name: String,
     pub size: i64,
 }
-#[derive(Debug)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
 pub struct FileMetaData {
     pub id: Uuid,
     pub original_name: String,

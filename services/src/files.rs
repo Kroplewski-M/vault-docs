@@ -199,7 +199,13 @@ mod tests {
             Ok(())
         }
         async fn download(&self, key: &str) -> Result<Vec<u8>> {
-            Ok(Vec::<u8>::new())
+            self.uploaded
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|(k, _)| k == key)
+                .map(|(_, b)| b.clone())
+                .ok_or_else(|| Error::Internal(format!("no such key: {key}")))
         }
     }
 
@@ -389,5 +395,90 @@ mod tests {
         assert!(matches!(err, Error::Internal(_)), "got {err:?}");
         assert!(s3.uploaded.lock().unwrap().is_empty());
         assert_eq!(file_count(&pool).await, 0);
+    }
+
+    #[sqlx::test(migrations = "../migrations")]
+    async fn download_round_trips_bytes_and_name(pool: PgPool) {
+        let user_id = user(&pool).await;
+        let svc = service(pool.clone(), Arc::new(FakeS3::default()));
+        let meta = svc
+            .upload_file(user_id, "notes.v2.md".into(), TEXT_BYTES)
+            .await
+            .unwrap();
+
+        let file = svc.get_bytes_for_file(&user_id, &meta.id).await.unwrap();
+
+        assert_eq!(file.bytes, TEXT_BYTES);
+        assert_eq!(file.file_name, "notes.v2.md");
+    }
+
+    #[sqlx::test(migrations = "../migrations")]
+    async fn download_unknown_file_is_not_found(pool: PgPool) {
+        let user_id = user(&pool).await;
+        let err = service(pool.clone(), Arc::new(FakeS3::default()))
+            .get_bytes_for_file(&user_id, &Uuid::new_v4())
+            .await
+            .err()
+            .expect("expected an error");
+
+        assert!(matches!(err, Error::FileNotFound), "got {err:?}");
+    }
+
+    #[sqlx::test(migrations = "../migrations")]
+    async fn download_other_users_file_is_not_found(pool: PgPool) {
+        let owner = user(&pool).await;
+        let other = user(&pool).await;
+        let svc = service(pool.clone(), Arc::new(FakeS3::default()));
+        let meta = svc
+            .upload_file(owner, "notes.md".into(), TEXT_BYTES)
+            .await
+            .unwrap();
+
+        let err = svc
+            .get_bytes_for_file(&other, &meta.id)
+            .await
+            .err()
+            .expect("expected an error");
+
+        assert!(matches!(err, Error::FileNotFound), "got {err:?}");
+    }
+
+    #[sqlx::test(migrations = "../migrations")]
+    async fn download_missing_s3_object_is_internal(pool: PgPool) {
+        let user_id = user(&pool).await;
+        let meta = service(pool.clone(), Arc::new(FakeS3::default()))
+            .upload_file(user_id, "notes.md".into(), TEXT_BYTES)
+            .await
+            .unwrap();
+
+        // DB row exists, but this S3 has nothing stored
+        let err = service(pool.clone(), Arc::new(FakeS3::default()))
+            .get_bytes_for_file(&user_id, &meta.id)
+            .await
+            .err()
+            .expect("expected an error");
+
+        assert!(matches!(err, Error::Internal(_)), "got {err:?}");
+    }
+
+    #[sqlx::test(migrations = "../migrations")]
+    async fn download_tampered_ciphertext_is_internal(pool: PgPool) {
+        let user_id = user(&pool).await;
+        let s3 = Arc::new(FakeS3::default());
+        let svc = service(pool.clone(), s3.clone());
+        let meta = svc
+            .upload_file(user_id, "notes.md".into(), TEXT_BYTES)
+            .await
+            .unwrap();
+
+        s3.uploaded.lock().unwrap()[0].1[0] ^= 0xFF; // flip a byte
+
+        let err = svc
+            .get_bytes_for_file(&user_id, &meta.id)
+            .await
+            .err()
+            .expect("expected an error");
+
+        assert!(matches!(err, Error::Internal(_)), "got {err:?}");
     }
 }

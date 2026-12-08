@@ -21,7 +21,7 @@ pub async fn download_file(
         .await
         .map_err(|e| match e {
             Error::FileNotFound => StatusCode::NOT_FOUND,
-            _ => StatusCode::BAD_REQUEST,
+            _ => StatusCode::INTERNAL_SERVER_ERROR,
         })?;
     Ok((
         [

@@ -44,7 +44,10 @@ impl FileService {
             .file_repo
             .get_file_for_user(file_id, user_id)
             .await
-            .map_err(internal)?;
+            .map_err(|e| match e {
+                sqlx::Error::RowNotFound => Error::FileNotFound,
+                e => internal(e),
+            })?;
 
         let encrypted_file = self.s3_service.download(&file_data.id.to_string()).await?;
         let decrypted_key = self

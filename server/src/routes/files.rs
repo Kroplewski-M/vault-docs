@@ -5,6 +5,7 @@ use axum::{
     response::IntoResponse,
 };
 use domain::models::CurrentUser;
+use services::Error;
 use uuid::Uuid;
 
 use crate::state::AppState;
@@ -18,7 +19,10 @@ pub async fn download_file(
         .file_service
         .get_bytes_for_file(&user.id, &file_id)
         .await
-        .map_err(|_| StatusCode::NOT_FOUND)?;
+        .map_err(|e| match e {
+            Error::FileNotFound => StatusCode::NOT_FOUND,
+            _ => StatusCode::INTERNAL_SERVER_ERROR,
+        })?;
     Ok((
         [
             (header::CONTENT_TYPE, "application/octet-stream".to_string()),

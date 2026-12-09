@@ -1,0 +1,35 @@
+use std::sync::Arc;
+
+use aws_lambda_events::s3::S3Event;
+use db::files::FilesRepo;
+use lambda_runtime::{run, service_fn, tracing, Error, LambdaEvent};
+use services::{files::FileService, kms::Kms, s3_bucket::S3BucketService};
+
+mod config;
+mod event_handler;
+use event_handler::function_handler;
+
+use crate::config::Config;
+
+#[tokio::main]
+async fn main() -> Result<(), Error> {
+    tracing::init_default_subscriber();
+    let config = Config::init();
+    let pool = db::init_pool(config.database_url.as_str())
+        .await
+        .expect("failed to connect to db");
+
+    let s3_service = S3BucketService::new(config.bucket_name).await;
+    let kms_service = Kms::new(config.kms_key_id).await;
+    let file_service = FileService::new(
+        Arc::new(FilesRepo::new(pool.clone())),
+        Arc::new(s3_service),
+        Arc::new(kms_service),
+    );
+
+    let file_service = &file_service;
+    run(service_fn(move |event: LambdaEvent<S3Event>| async move {
+        function_handler(event, file_service).await
+    }))
+    .await
+}

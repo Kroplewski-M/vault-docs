@@ -1,6 +1,14 @@
 [workspace]
 resolver = "2"
-members = ["app", "db", "domain", "frontend", "server", "services"]
+members = [
+  "app",
+  "db",
+  "domain",
+  "frontend",
+  "server",
+  "services",
+  "lamdas/file-uploaded",
+]
 
 
 [workspace.dependencies]

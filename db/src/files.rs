@@ -16,6 +16,7 @@ impl FilesRepo {
 
 #[async_trait]
 pub trait FilesRepoTrait: Send + Sync {
+    async fn get_user_id_for_file_id(&self, file_id: &Uuid) -> Result<Option<Uuid>, sqlx::Error>;
     async fn insert_file_metadata(&self, file: &FileMetaData) -> Result<Uuid, sqlx::Error>;
     async fn delete_file_metadata(&self, id: &Uuid) -> Result<(), sqlx::Error>;
     async fn get_files_metadata_for_user(
@@ -31,6 +32,14 @@ pub trait FilesRepoTrait: Send + Sync {
 
 #[async_trait]
 impl FilesRepoTrait for FilesRepo {
+    async fn get_user_id_for_file_id(&self, file_id: &Uuid) -> Result<Option<Uuid>, sqlx::Error> {
+        let user_id: Option<Uuid> = sqlx::query_scalar("SELECT user_id FROM files WHERE id = $1")
+            .bind(file_id)
+            .fetch_optional(&self.pool)
+            .await?;
+
+        Ok(user_id)
+    }
     async fn get_file_for_user(
         &self,
         file_id: &Uuid,

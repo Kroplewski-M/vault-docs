@@ -35,6 +35,37 @@ impl FileService {
             kms_service,
         }
     }
+    pub async fn get_user_id_for_file_id(&self, file_id: &Uuid) -> Result<Option<Uuid>> {
+        self.file_repo
+            .get_user_id_for_file_id(file_id)
+            .await
+            .map_err(internal)
+    }
+    pub async fn decrypt_file(
+        &self,
+        file_id: &Uuid,
+        encrypted_file: &Vec<u8>,
+        enc_key: Vec<u8>,
+        nonce: &Vec<u8>,
+    ) -> Result<Vec<u8>> {
+        let decrypted_key = self
+            .kms_service
+            .decrypt_data_key(&file_id.to_string(), &enc_key)
+            .await
+            .map_err(internal)?;
+        let ciphper = Aes256Gcm::new_from_slice(&decrypted_key).map_err(internal)?;
+        let nonce = aes_gcm::aead::Nonce::<Aes256Gcm>::try_from(nonce).map_err(internal)?;
+        let file_bytes = ciphper
+            .decrypt(
+                &nonce,
+                Payload {
+                    msg: encrypted_file,
+                    aad: file_id.as_bytes(),
+                },
+            )
+            .map_err(internal)?;
+        Ok(file_bytes)
+    }
     pub async fn get_bytes_for_file(
         &self,
         user_id: &Uuid,
@@ -50,22 +81,14 @@ impl FileService {
             })?;
 
         let encrypted_file = self.s3_service.download(&file_data.id.to_string()).await?;
-        let decrypted_key = self
-            .kms_service
-            .decrypt_data_key(&file_data.id.to_string(), &file_data.enc_key)
-            .await
-            .map_err(internal)?;
-        let ciphper = Aes256Gcm::new_from_slice(&decrypted_key).map_err(internal)?;
-        let nonce =
-            aes_gcm::aead::Nonce::<Aes256Gcm>::try_from(file_data.nonce).map_err(internal)?;
-        let file_bytes = ciphper
-            .decrypt(
-                &nonce,
-                Payload {
-                    msg: &encrypted_file,
-                    aad: file_data.id.as_bytes(),
-                },
+        let file_bytes = self
+            .decrypt_file(
+                &file_data.id,
+                &encrypted_file,
+                file_data.enc_key,
+                &file_data.nonce,
             )
+            .await
             .map_err(internal)?;
         Ok(DownloadedFile {
             file_name: file_data.original_name + "." + &file_data.ext,

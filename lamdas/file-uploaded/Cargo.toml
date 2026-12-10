@@ -12,3 +12,4 @@ lambda_runtime = "1.0.1"
 tokio = { version = "1", features = ["macros"] }
 services = { path = "../../services" }
 db = { path = "../../db" }
+uuid = { workspace = true }

@@ -1781,6 +1781,7 @@ dependencies = [
  "lambda_runtime",
  "services",
  "tokio",
+ "uuid",
 ]
 
 [[package]]

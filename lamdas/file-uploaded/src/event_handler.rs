@@ -1,6 +1,7 @@
 use aws_lambda_events::event::s3::S3Event;
 use lambda_runtime::{tracing, Error, LambdaEvent};
 use services::files::FileService;
+use uuid::Uuid;
 
 /// This is the main body for the function.
 /// Write your code inside it.
@@ -19,6 +20,21 @@ pub(crate) async fn function_handler(
             continue;
         };
         tracing::info!(%key, "file uploaded");
+
+        let Ok(file_id) = Uuid::try_parse(&key) else {
+            tracing::error!("file name was not Uuid");
+            continue;
+        };
+
+        let user_id = file_service
+            .get_user_id_for_file_id(&file_id)
+            .await
+            .map_err(|_| format!("Error feting the user id for file id {}", file_id))?;
+
+        let user_id =
+            user_id.ok_or_else(|| format!("user id not found for file id: {}", file_id))?;
+
+        let file_bytes = file_service.get_bytes_for_file(&user_id, &file_id);
     }
 
     Ok(())

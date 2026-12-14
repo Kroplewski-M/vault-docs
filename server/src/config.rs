@@ -20,6 +20,10 @@ pub struct S3Config {
 pub struct KmsConfig {
     pub key_name: String,
 }
+#[derive(Clone)]
+pub struct SqsConfig {
+    pub queue_url: String,
+}
 
 #[derive(Clone)]
 pub struct Config {
@@ -30,6 +34,7 @@ pub struct Config {
     pub cognito: CognitoConfig,
     pub s3_config: S3Config,
     pub kms_config: KmsConfig,
+    pub sqs_file_queue: SqsConfig,
 }
 
 fn env(name: &str) -> String {
@@ -62,6 +67,9 @@ impl Config {
             },
             kms_config: KmsConfig {
                 key_name: env("AWS_KMS_KEY_ID"),
+            },
+            sqs_file_queue: SqsConfig {
+                queue_url: env("SQS_FILE_QUEUE_URL"),
             },
         }
     }

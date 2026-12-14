@@ -15,12 +15,14 @@ use uuid::Uuid;
 
 use crate::{
     Error, Result, error::internal, kms::KmsServiceTrait, s3_bucket::S3BucketServiceTrait,
+    sqs::SqSServiceTrait,
 };
 #[derive(Clone)]
 pub struct FileService {
     file_repo: Arc<dyn FilesRepoTrait>,
     s3_service: Arc<dyn S3BucketServiceTrait>,
     kms_service: Arc<dyn KmsServiceTrait>,
+    sqs_file_service: Arc<dyn SqSServiceTrait>,
 }
 
 impl FileService {
@@ -28,11 +30,13 @@ impl FileService {
         file_repo: Arc<dyn FilesRepoTrait>,
         s3_service: Arc<dyn S3BucketServiceTrait>,
         kms_service: Arc<dyn KmsServiceTrait>,
+        sqs_file_service: Arc<dyn SqSServiceTrait>,
     ) -> Self {
         Self {
             file_repo,
             s3_service,
             kms_service,
+            sqs_file_service,
         }
     }
     pub async fn get_user_id_for_file_id(&self, file_id: &Uuid) -> Result<Option<Uuid>> {
@@ -173,7 +177,15 @@ impl FileService {
             .upload(&file.id.to_string(), encrypted_file.bytes)
             .await
         {
-            Ok(_) => {}
+            Ok(_) => {
+                match self.sqs_file_service.send_file_uploaded(file_id).await {
+                    Ok(_) => {}
+                    Err(error) => {
+                        //TODO DELTE FILE LATER
+                        return Err(internal(error.to_string()));
+                    }
+                }
+            }
             Err(err) => {
                 self.file_repo
                     .delete_file_metadata(&file_id)
@@ -258,11 +270,38 @@ mod tests {
         }
     }
 
+    #[derive(Default)]
+    struct FakeSqs {
+        fail: bool,
+        sent: Mutex<Vec<Uuid>>, // file_ids passed to send_file_uploaded
+    }
+
+    #[async_trait::async_trait]
+    impl SqSServiceTrait for FakeSqs {
+        async fn send_file_uploaded(
+            &self,
+            file_id: Uuid,
+        ) -> std::result::Result<(), aws_sdk_sqs::Error> {
+            self.sent.lock().unwrap().push(file_id);
+            if self.fail {
+                return Err(aws_sdk_sqs::Error::QueueDoesNotExist(
+                    aws_sdk_sqs::types::error::QueueDoesNotExist::builder().build(),
+                ));
+            }
+            Ok(())
+        }
+    }
+
     fn service(pool: PgPool, s3: Arc<FakeS3>) -> FileService {
+        service_with_sqs(pool, s3, Arc::new(FakeSqs::default()))
+    }
+
+    fn service_with_sqs(pool: PgPool, s3: Arc<FakeS3>, sqs: Arc<FakeSqs>) -> FileService {
         FileService::new(
             Arc::new(FilesRepo::new(pool)),
             s3,
             Arc::new(FakeKms::default()),
+            sqs,
         )
     }
 
@@ -404,6 +443,32 @@ mod tests {
         assert_eq!(decrypt(meta.id.as_bytes()).unwrap(), TEXT_BYTES);
         // ciphertext is bound to its file id
         assert!(decrypt(Uuid::new_v4().as_bytes()).is_err());
+    }
+
+    #[sqlx::test(migrations = "../migrations")]
+    async fn successful_upload_sends_file_id_to_queue(pool: PgPool) {
+        let sqs = Arc::new(FakeSqs::default());
+        let meta = service_with_sqs(pool.clone(), Arc::new(FakeS3::default()), sqs.clone())
+            .upload_file(user(&pool).await, "notes.md".into(), TEXT_BYTES)
+            .await
+            .unwrap();
+
+        assert_eq!(*sqs.sent.lock().unwrap(), vec![meta.id]);
+    }
+
+    #[sqlx::test(migrations = "../migrations")]
+    async fn s3_failure_does_not_send_to_queue(pool: PgPool) {
+        let s3 = Arc::new(FakeS3 {
+            fail: true,
+            ..Default::default()
+        });
+        let sqs = Arc::new(FakeSqs::default());
+        service_with_sqs(pool.clone(), s3, sqs.clone())
+            .upload_file(user(&pool).await, "notes.md".into(), TEXT_BYTES)
+            .await
+            .unwrap_err();
+
+        assert!(sqs.sent.lock().unwrap().is_empty());
     }
 
     #[sqlx::test(migrations = "../migrations")]

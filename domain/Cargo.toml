@@ -9,6 +9,7 @@ chrono = { workspace = true }
 serde = { workspace = true }
 sqlx = { workspace = true, optional = true }
 web-sys = { workspace = true }
+pdf-extract = "0.12.1"
 
 [features]
 sqlx = ["dep:sqlx"]

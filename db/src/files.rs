@@ -18,6 +18,11 @@ impl FilesRepo {
 pub trait FilesRepoTrait: Send + Sync {
     async fn get_user_id_for_file_id(&self, file_id: &Uuid) -> Result<Option<Uuid>, sqlx::Error>;
     async fn insert_file_metadata(&self, file: &FileMetaData) -> Result<Uuid, sqlx::Error>;
+    async fn get_file_metadata(
+        &self,
+        file_id: &Uuid,
+        user_id: &Uuid,
+    ) -> Result<Option<FileMetaData>, sqlx::Error>;
     async fn delete_file_metadata(&self, id: &Uuid) -> Result<(), sqlx::Error>;
     async fn get_files_metadata_for_user(
         &self,
@@ -29,9 +34,41 @@ pub trait FilesRepoTrait: Send + Sync {
         user_id: &Uuid,
     ) -> Result<FileMetaData, sqlx::Error>;
 }
-
+/*
+*     pub id: Uuid,
+    pub original_name: String,
+    pub ext: String,
+    pub mime_type: String,
+    pub size: i64,
+    pub user_id: Uuid,
+    pub enc_key: Vec<u8>,
+    pub nonce: Vec<u8>,
+    pub enc_version: EncVersion,*/
 #[async_trait]
 impl FilesRepoTrait for FilesRepo {
+    async fn get_file_metadata(
+        &self,
+        file_id: &Uuid,
+        user_id: &Uuid,
+    ) -> Result<Option<FileMetaData>, sqlx::Error> {
+        let file: Option<FileMetaData> = sqlx::query_as(
+            "
+                id,
+                ext,
+                mime_type,
+                size,
+                user_id,
+                enc_key,
+                nonce,
+                enc_version
+                FROM files WHERE id = $1 AND user_id = $2",
+        )
+        .bind(file_id)
+        .bind(user_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(file)
+    }
     async fn get_user_id_for_file_id(&self, file_id: &Uuid) -> Result<Option<Uuid>, sqlx::Error> {
         let user_id: Option<Uuid> = sqlx::query_scalar("SELECT user_id FROM files WHERE id = $1")
             .bind(file_id)

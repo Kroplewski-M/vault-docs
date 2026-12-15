@@ -134,6 +134,16 @@ impl FileService {
             enc_version: EncVersion::V1,
         })
     }
+    pub async fn get_file_meta_data(
+        &self,
+        file_id: &Uuid,
+        user_id: &Uuid,
+    ) -> Result<Option<FileMetaData>> {
+        self.file_repo
+            .get_file_metadata(file_id, user_id)
+            .await
+            .map_err(internal)
+    }
     pub async fn upload_file(
         &self,
         user_id: Uuid,

@@ -1,14 +1,9 @@
 use std::sync::Arc;
 
-use aws_lambda_events::s3::S3Event;
+use aws_lambda_events::sqs;
 use db::files::FilesRepo;
 use lambda_runtime::{run, service_fn, tracing, Error, LambdaEvent};
-use services::{
-    files::FileService,
-    kms::Kms,
-    s3_bucket::S3BucketService,
-    sqs::{SqSService, SqSServiceTrait},
-};
+use services::{files::FileService, kms::Kms, s3_bucket::S3BucketService, sqs::SqSService};
 
 mod config;
 mod event_handler;
@@ -35,8 +30,10 @@ async fn main() -> Result<(), Error> {
     );
 
     let file_service = &file_service;
-    run(service_fn(move |event: LambdaEvent<S3Event>| async move {
-        function_handler(event, file_service).await
-    }))
+    run(service_fn(
+        move |event: LambdaEvent<sqs::SqsEvent>| async move {
+            function_handler(event, file_service).await
+        },
+    ))
     .await
 }

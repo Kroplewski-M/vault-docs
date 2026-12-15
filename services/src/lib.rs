@@ -1,3 +1,4 @@
+pub mod bedrock;
 mod error;
 pub mod files;
 pub mod kms;

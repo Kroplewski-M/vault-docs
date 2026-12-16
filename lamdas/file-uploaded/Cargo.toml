@@ -15,3 +15,4 @@ services = { path = "../../services" }
 db = { path = "../../db" }
 uuid = { workspace = true }
 domain = { path = "../../domain" }
+futures = "0.3.34"

@@ -39,6 +39,17 @@ impl FileService {
             sqs_file_service,
         }
     }
+    pub async fn update_file_embedding_error(
+        &self,
+        file_id: &Uuid,
+        user_id: &Uuid,
+        error: String,
+    ) -> Result<()> {
+        self.file_repo
+            .update_file_embedding_error(file_id, user_id, error)
+            .await
+            .map_err(internal)
+    }
     pub async fn get_user_id_for_file_id(&self, file_id: &Uuid) -> Result<Option<Uuid>> {
         self.file_repo
             .get_user_id_for_file_id(file_id)

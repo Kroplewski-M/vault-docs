@@ -1929,6 +1929,7 @@ dependencies = [
  "aws_lambda_events",
  "db",
  "domain",
+ "futures",
  "lambda_runtime",
  "services",
  "text-splitter",

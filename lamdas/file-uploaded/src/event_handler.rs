@@ -1,9 +1,16 @@
 use aws_lambda_events::sqs;
 use domain::files::{File, FileFormat};
+use futures::future::join_all;
 use lambda_runtime::{tracing, Error, LambdaEvent};
-use services::files::FileService;
+use services::{bedrock::BedrockService, files::FileService};
 use text_splitter::{ChunkConfig, MarkdownSplitter, TextSplitter};
 use uuid::Uuid;
+
+struct FileChunks {
+    file_id: Uuid,
+    chunk_index: u32,
+    text: String,
+}
 
 /// This is the main body for the function.
 /// Write your code inside it.
@@ -13,6 +20,7 @@ use uuid::Uuid;
 pub(crate) async fn function_handler(
     event: LambdaEvent<sqs::SqsEvent>,
     file_service: &FileService,
+    bedrock_service: &BedrockService,
 ) -> Result<(), Error> {
     // Extract some useful information from the request
     let payload = event.payload;
@@ -33,23 +41,119 @@ pub(crate) async fn function_handler(
             .await
             .map_err(|_| format!("Error feting the user id for file id {}", file_id))?;
 
-        let user_id =
-            user_id.ok_or_else(|| format!("user id not found for file id: {}", file_id))?;
+        let user_id = user_id
+            .ok_or_else(|| format!("user id not found for file id: {}", file_id))
+            .inspect_err(|e| tracing::error!("{e}"))?;
 
-        let file_bytes = file_service.get_bytes_for_file(&user_id, &file_id).await?;
-        let file_meta_data = file_service
-            .get_file_meta_data(&file_id, &user_id)
-            .await?
-            .ok_or_else(|| format!("file meta data not found for file id: {}", file_id))?;
-        let ext = File::get_file_format(file_meta_data.ext)
-            .ok_or_else(|| format!("file ext not found for file id: {}", file_id))?;
-        let text = File::extract_text(ext, &file_bytes.bytes)
-            .map_err(|_| format!("could not get text for file id: {}", file_id))?;
+        let file_bytes = match file_service.get_bytes_for_file(&user_id, &file_id).await {
+            Ok(bytes) => bytes,
+            Err(e) => {
+                let error = format!("could not download file bytes for file id: {file_id}: {e}");
+                tracing::error!("{error}");
+                if let Err(db_err) = file_service
+                    .update_file_embedding_error(&file_id, &user_id, error.clone())
+                    .await
+                {
+                    tracing::error!(%file_id, error = %db_err, "failed to save error on file row");
+                }
+                return Err(error.into());
+            }
+        };
+
+        let file_meta_data = match file_service.get_file_meta_data(&file_id, &user_id).await {
+            Ok(Some(metadata)) => metadata,
+            Ok(None) => {
+                let error = format!("could not find file metadata for file id: {file_id}");
+                tracing::error!("{error}");
+                if let Err(db_err) = file_service
+                    .update_file_embedding_error(&file_id, &user_id, error.clone())
+                    .await
+                {
+                    tracing::error!(%file_id, error = %db_err, "failed to save error on file row");
+                }
+                return Err(error.into());
+            }
+            Err(e) => {
+                let error = format!("could not get file metadata for file id: {file_id}: {e}");
+                tracing::error!("{error}");
+                if let Err(db_err) = file_service
+                    .update_file_embedding_error(&file_id, &user_id, error.clone())
+                    .await
+                {
+                    tracing::error!(%file_id, error = %db_err, "failed to save error on file row");
+                }
+                return Err(error.into());
+            }
+        };
+
+        let ext = match File::get_file_format(file_meta_data.ext) {
+            Some(e) => e,
+            None => {
+                let error = format!("could not find extension for file id: {file_id}");
+                tracing::error!("{error}");
+                if let Err(db_err) = file_service
+                    .update_file_embedding_error(&file_id, &user_id, error.clone())
+                    .await
+                {
+                    tracing::error!(%file_id, error = %db_err, "failed to save error on file row");
+                }
+                return Err(error.into());
+            }
+        };
+        let text = match File::extract_text(ext, &file_bytes.bytes) {
+            Ok(str) => str,
+            Err(e) => {
+                let error = format!("could not extract text for file id: {file_id}, {e}");
+                tracing::error!("{error}");
+                if let Err(db_err) = file_service
+                    .update_file_embedding_error(&file_id, &user_id, error.clone())
+                    .await
+                {
+                    tracing::error!(%file_id, error = %db_err, "failed to save error on file row");
+                }
+                return Err(error.into());
+            }
+        };
 
         let cfg = ChunkConfig::new(800..1500).with_overlap(150)?; // characters
         let text_chunks: Vec<&str> = match ext {
             FileFormat::Md => MarkdownSplitter::new(cfg).chunks(&text).collect(),
-            _ => TextSplitter::new(cfg).chunks(&text).collect(),
+            FileFormat::Txt => TextSplitter::new(cfg).chunks(&text).collect(),
+            FileFormat::Pdf => TextSplitter::new(cfg).chunks(&text).collect(),
+        };
+
+        let file_chunks: Vec<FileChunks> = text_chunks
+            .iter()
+            .enumerate()
+            .map(|(i, chunk)| FileChunks {
+                file_id,
+                chunk_index: i as u32,
+                text: chunk.to_string(),
+            })
+            .collect();
+
+        let results = join_all(file_chunks.iter().map(|c| async move {
+            let embedding = bedrock_service.embed(&c.text).await.map_err(|e| {
+                format!(
+                    "could not get embedding for file id: {file_id}, index: {}: {e}",
+                    c.chunk_index
+                )
+            })?;
+            Ok::<_, String>((c.chunk_index, embedding))
+        }))
+        .await;
+        let embeddings = match results.into_iter().collect::<Result<Vec<_>, _>>() {
+            Ok(e) => e,
+            Err(error) => {
+                tracing::error!("{error}");
+                if let Err(db_err) = file_service
+                    .update_file_embedding_error(&file_id, &user_id, error.clone())
+                    .await
+                {
+                    tracing::error!(%file_id, error = %db_err, "failed to save error on file row");
+                }
+                return Err(error.into()); // this `return` exits your function
+            }
         };
     }
 

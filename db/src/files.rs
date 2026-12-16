@@ -33,6 +33,12 @@ pub trait FilesRepoTrait: Send + Sync {
         file_id: &Uuid,
         user_id: &Uuid,
     ) -> Result<FileMetaData, sqlx::Error>;
+    async fn update_file_embedding_error(
+        &self,
+        file_id: &Uuid,
+        user_id: &Uuid,
+        error: String,
+    ) -> Result<(), sqlx::Error>;
 }
 /*
 *     pub id: Uuid,
@@ -46,6 +52,32 @@ pub trait FilesRepoTrait: Send + Sync {
     pub enc_version: EncVersion,*/
 #[async_trait]
 impl FilesRepoTrait for FilesRepo {
+    async fn update_file_embedding_error(
+        &self,
+        file_id: &Uuid,
+        user_id: &Uuid,
+        error: String,
+    ) -> Result<(), sqlx::Error> {
+        let mut tx = self.pool.begin().await?;
+
+        let result = sqlx::query("UPDATE files SET last_error = $1 WHERE id = $2 AND user_id = $3")
+            .bind(error)
+            .bind(file_id)
+            .bind(user_id)
+            .execute(&mut *tx)
+            .await?;
+
+        match result.rows_affected() {
+            1 => {
+                tx.commit().await?;
+                Ok(())
+            }
+            0 => Err(sqlx::Error::RowNotFound), // tx is dropped here, which rolls back
+            n => Err(sqlx::Error::Protocol(format!(
+                "expected to update 1 row, updated {n}"
+            ))),
+        }
+    }
     async fn get_file_metadata(
         &self,
         file_id: &Uuid,

@@ -1665,6 +1665,7 @@ dependencies = [
 name = "domain"
 version = "0.1.0"
 dependencies = [
+ "aes-gcm 0.11.1",
  "chrono",
  "pdf-extract",
  "serde",

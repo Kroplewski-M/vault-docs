@@ -1,15 +1,13 @@
 use std::{path::Path, sync::Arc};
 
-use aes_gcm::{
-    Aes256Gcm, KeyInit,
-    aead::{Aead, Generate, Payload},
-};
+use aes_gcm::Aes256Gcm;
 use db::files::FilesRepoTrait;
 use domain::{
     files::{
         DownloadedFile, EncryptedFileMetaData, FileMetaData, FileStatus, UploadedFile, UserFile,
     },
-    models::EncVersion,
+    helpers::{self, EncryptionHelpers},
+    models::{EncVersion, SealResult},
 };
 use uuid::Uuid;
 
@@ -17,11 +15,19 @@ use crate::{
     Error, Result, error::internal, kms::KmsServiceTrait, s3_bucket::S3BucketServiceTrait,
     sqs::SqSServiceTrait,
 };
+fn chunk_aad(file_id: &Uuid, chunk_index: u32) -> Vec<u8> {
+    let mut aad = Vec::with_capacity(6 + 16 + 4);
+    aad.extend_from_slice(b"chunk:");
+    aad.extend_from_slice(file_id.as_bytes());
+    aad.extend_from_slice(&chunk_index.to_be_bytes());
+    aad
+}
+
 #[derive(Clone)]
 pub struct FileService {
     file_repo: Arc<dyn FilesRepoTrait>,
     s3_service: Arc<dyn S3BucketServiceTrait>,
-    kms_service: Arc<dyn KmsServiceTrait>,
+    pub kms_service: Arc<dyn KmsServiceTrait>,
     sqs_file_service: Arc<dyn SqSServiceTrait>,
 }
 
@@ -59,7 +65,7 @@ impl FileService {
     pub async fn decrypt_file(
         &self,
         file_id: &Uuid,
-        encrypted_file: &Vec<u8>,
+        encrypted_file: &[u8],
         enc_key: Vec<u8>,
         nonce: &Vec<u8>,
     ) -> Result<Vec<u8>> {
@@ -68,18 +74,12 @@ impl FileService {
             .decrypt_data_key(&file_id.to_string(), &enc_key)
             .await
             .map_err(internal)?;
-        let ciphper = Aes256Gcm::new_from_slice(&decrypted_key).map_err(internal)?;
         let nonce = aes_gcm::aead::Nonce::<Aes256Gcm>::try_from(nonce).map_err(internal)?;
-        let file_bytes = ciphper
-            .decrypt(
-                &nonce,
-                Payload {
-                    msg: encrypted_file,
-                    aad: file_id.as_bytes(),
-                },
-            )
-            .map_err(internal)?;
-        Ok(file_bytes)
+        let data =
+            EncryptionHelpers::open(&decrypted_key, encrypted_file, &nonce, file_id.as_bytes())
+                .map_err(internal)?;
+
+        Ok(data.bytes)
     }
     pub async fn get_bytes_for_file(
         &self,
@@ -105,6 +105,7 @@ impl FileService {
             )
             .await
             .map_err(internal)?;
+
         Ok(DownloadedFile {
             file_name: file_data.original_name + "." + &file_data.ext,
             bytes: file_bytes,
@@ -120,27 +121,41 @@ impl FileService {
             .await
             .map_err(internal)
     }
+    // new, used by the lambda
+    pub fn encrypt_chunk(
+        &self,
+        key: &[u8],
+        file_id: &Uuid,
+        chunk_index: u32,
+        text: &str,
+    ) -> Result<SealResult> {
+        EncryptionHelpers::seal(key, text.as_bytes(), &chunk_aad(file_id, chunk_index))
+            .map_err(internal)
+    }
+
+    pub fn decrypt_chunk(
+        &self,
+        key: &[u8],
+        file_id: &Uuid,
+        chunk_index: u32,
+        ct: &[u8],
+        nonce: &[u8],
+    ) -> Result<String> {
+        let bytes = EncryptionHelpers::open(key, ct, nonce, &chunk_aad(file_id, chunk_index))
+            .map_err(internal)?;
+        String::from_utf8(bytes.bytes).map_err(internal)
+    }
     pub async fn encrypt_file(&self, bytes: &[u8], file_id: Uuid) -> Result<EncryptedFileMetaData> {
         let key = self
             .kms_service
             .generate_data_key(&file_id.to_string())
             .await
             .map_err(internal)?;
-        let nonce = aes_gcm::aead::Nonce::<Aes256Gcm>::generate();
-        let cipher = Aes256Gcm::new_from_slice(&key.plain_text).map_err(internal)?;
-        let encrypted_file = cipher
-            .encrypt(
-                &nonce,
-                Payload {
-                    msg: bytes,
-                    aad: file_id.as_bytes(),
-                },
-            )
+        let encrypted = EncryptionHelpers::seal(&key.plain_text, bytes, file_id.as_bytes())
             .map_err(internal)?;
-
         Ok(EncryptedFileMetaData {
-            bytes: encrypted_file,
-            nonce: nonce.to_vec(),
+            bytes: encrypted.encrypted_bytes,
+            nonce: encrypted.nonce,
             encryption_key: key,
             enc_version: EncVersion::V1,
         })
@@ -226,6 +241,10 @@ mod tests {
 
     use super::*;
     use crate::Result;
+    use aes_gcm::{
+        KeyInit,
+        aead::{Aead, Payload},
+    };
     use aws_sdk_s3::types::error::NoSuchBucket;
     use db::{
         files::FilesRepo,

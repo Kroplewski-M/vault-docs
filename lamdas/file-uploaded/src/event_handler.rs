@@ -152,9 +152,57 @@ pub(crate) async fn function_handler(
                 {
                     tracing::error!(%file_id, error = %db_err, "failed to save error on file row");
                 }
-                return Err(error.into()); // this `return` exits your function
+                return Err(error.into());
             }
         };
+        let file_key = match file_service
+            .kms_service
+            .decrypt_data_key(&file_id.to_string(), &file_meta_data.enc_key)
+            .await
+        {
+            Ok(e) => e,
+            Err(error) => {
+                tracing::error!("{error}");
+                if let Err(db_err) = file_service
+                    .update_file_embedding_error(&file_id, &user_id, error.to_string())
+                    .await
+                {
+                    tracing::error!(%file_id, error = %db_err, "failed to decrypt file key");
+                }
+                return Err(error.into());
+            }
+        };
+
+        // we have the embeddings, now we need to encrypt the text
+        let encrypted_chunks = file_chunks
+            .iter()
+            .map(|c| {
+                file_service
+                    .encrypt_chunk(&file_key, &c.file_id, c.chunk_index, &c.text)
+                    .map(|sealed| (c.chunk_index, sealed))
+                    .map_err(|e| {
+                        format!(
+                            "could not encrypt chunk for file id: {file_id}, index: {}: {e}",
+                            c.chunk_index
+                        )
+                    })
+            })
+            .collect::<Result<Vec<_>, String>>();
+
+        let encrypted_chunks = match encrypted_chunks {
+            Ok(c) => c,
+            Err(error) => {
+                tracing::error!("{error}");
+                if let Err(db_err) = file_service
+                    .update_file_embedding_error(&file_id, &user_id, error.clone())
+                    .await
+                {
+                    tracing::error!(%file_id, error = %db_err, "failed to save error on file row");
+                }
+                return Err(error.into());
+            }
+        };
+        // now update the file embeddings
     }
 
     Ok(())

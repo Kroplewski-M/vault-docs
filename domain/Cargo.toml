@@ -10,6 +10,7 @@ serde = { workspace = true }
 sqlx = { workspace = true, optional = true }
 web-sys = { workspace = true }
 pdf-extract = "0.12.1"
+aes-gcm = { workspace = true }
 
 [features]
 sqlx = ["dep:sqlx"]

@@ -284,6 +284,28 @@ pub struct FileUploadResult {
     pub file: Option<UserFile>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "sqlx", derive(sqlx::Type))]
+#[cfg_attr(
+    feature = "sqlx",
+    sqlx(type_name = "file_status", rename_all = "lowercase")
+)]
+#[serde(rename_all = "lowercase")]
+pub enum FileEmbeddingStatus {
+    Pending,
+    Indexing,
+    Indexed,
+    Failed,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
+pub struct FileChunk {
+    pub file_id: Uuid,
+    pub index: i32,
+    pub encrypted_content: Vec<u8>,
+    pub nonce: Vec<u8>,
+    pub embedding: Vec<f32>,
+}
 #[cfg(test)]
 mod tests {
     use super::*;

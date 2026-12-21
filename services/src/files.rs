@@ -4,7 +4,8 @@ use aes_gcm::Aes256Gcm;
 use db::files::FilesRepoTrait;
 use domain::{
     files::{
-        DownloadedFile, EncryptedFileMetaData, FileMetaData, FileStatus, UploadedFile, UserFile,
+        DownloadedFile, EncryptedFileMetaData, FileChunk, FileEmbeddingStatus, FileMetaData,
+        FileStatus, UploadedFile, UserFile,
     },
     helpers::{self, EncryptionHelpers},
     models::{EncVersion, SealResult},
@@ -44,6 +45,28 @@ impl FileService {
             kms_service,
             sqs_file_service,
         }
+    }
+    pub async fn update_file_embedding_status(
+        &self,
+        file_id: &Uuid,
+        user_id: &Uuid,
+        status: FileEmbeddingStatus,
+    ) -> Result<()> {
+        self.file_repo
+            .update_file_embedding_status(file_id, user_id, status)
+            .await
+            .map_err(internal)
+    }
+    pub async fn update_file_embeddings(
+        &self,
+        chunks: Vec<FileChunk>,
+        file_id: &Uuid,
+        user_id: &Uuid,
+    ) -> Result<()> {
+        self.file_repo
+            .update_file_embeddings(chunks, file_id, user_id)
+            .await
+            .map_err(internal)
     }
     pub async fn update_file_embedding_error(
         &self,

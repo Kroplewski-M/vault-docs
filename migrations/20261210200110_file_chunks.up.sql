@@ -9,7 +9,7 @@ ALTER TABLE files
 CREATE INDEX idx_files_pending ON files (created_at) WHERE status IN ('pending', 'indexing');
 
 CREATE TABLE file_chunks (
-  id           UUID PRIMARY KEY,
+  id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   file_id      UUID NOT NULL REFERENCES files(id) ON DELETE CASCADE,
   chunk_index  INT  NOT NULL,
   content_enc  BYTEA NOT NULL,

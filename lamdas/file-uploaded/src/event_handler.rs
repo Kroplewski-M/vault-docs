@@ -1,6 +1,8 @@
+use std::collections::HashMap;
+
 use aws_lambda_events::sqs;
-use domain::files::{File, FileFormat};
-use futures::future::join_all;
+use domain::files::{File, FileChunk, FileEmbeddingStatus, FileFormat};
+use futures::{stream, StreamExt};
 use lambda_runtime::{tracing, Error, LambdaEvent};
 use services::{bedrock::BedrockService, files::FileService};
 use text_splitter::{ChunkConfig, MarkdownSplitter, TextSplitter};
@@ -8,7 +10,7 @@ use uuid::Uuid;
 
 struct FileChunks {
     file_id: Uuid,
-    chunk_index: u32,
+    chunk_index: i32,
     text: String,
 }
 
@@ -39,12 +41,29 @@ pub(crate) async fn function_handler(
         let user_id = file_service
             .get_user_id_for_file_id(&file_id)
             .await
-            .map_err(|_| format!("Error feting the user id for file id {}", file_id))?;
+            .map_err(|_| format!("Error fetching the user id for file id {}", file_id))?;
 
         let user_id = user_id
             .ok_or_else(|| format!("user id not found for file id: {}", file_id))
             .inspect_err(|e| tracing::error!("{e}"))?;
 
+        match file_service
+            .update_file_embedding_status(&file_id, &user_id, FileEmbeddingStatus::Indexing)
+            .await
+        {
+            Ok(_) => {}
+            Err(e) => {
+                let error = format!("could not update file status file id: {file_id}: {e}");
+                tracing::error!("{error}");
+                if let Err(db_err) = file_service
+                    .update_file_embedding_error(&file_id, &user_id, error.clone())
+                    .await
+                {
+                    tracing::error!(%file_id, error = %db_err, "failed to save error on file row");
+                }
+                return Err(error.into());
+            }
+        };
         let file_bytes = match file_service.get_bytes_for_file(&user_id, &file_id).await {
             Ok(bytes) => bytes,
             Err(e) => {
@@ -127,25 +146,29 @@ pub(crate) async fn function_handler(
             .enumerate()
             .map(|(i, chunk)| FileChunks {
                 file_id,
-                chunk_index: i as u32,
+                chunk_index: i as i32,
                 text: chunk.to_string(),
             })
             .collect();
 
-        let results = join_all(file_chunks.iter().map(|c| async move {
-            let embedding = bedrock_service.embed(&c.text).await.map_err(|e| {
-                format!(
-                    "could not get embedding for file id: {file_id}, index: {}: {e}",
-                    c.chunk_index
-                )
-            })?;
-            Ok::<_, String>((c.chunk_index, embedding))
-        }))
-        .await;
-        let embeddings = match results.into_iter().collect::<Result<Vec<_>, _>>() {
+        let embeddings: Vec<Result<_, String>> = stream::iter(file_chunks.iter())
+            .map(|c| async move {
+                let embedding = bedrock_service.embed(&c.text).await.map_err(|e| {
+                    format!(
+                        "could not get embedding for file id: {file_id}, index: {}: {e}",
+                        c.chunk_index
+                    )
+                })?;
+                Ok((c.chunk_index, embedding))
+            })
+            .buffered(8)
+            .collect()
+            .await;
+
+        let embeddings = match embeddings.into_iter().collect::<Result<Vec<_>, _>>() {
             Ok(e) => e,
             Err(error) => {
-                tracing::error!("{error}");
+                tracing::error!("{error} for file id: {file_id}");
                 if let Err(db_err) = file_service
                     .update_file_embedding_error(&file_id, &user_id, error.clone())
                     .await
@@ -167,7 +190,7 @@ pub(crate) async fn function_handler(
                     .update_file_embedding_error(&file_id, &user_id, error.to_string())
                     .await
                 {
-                    tracing::error!(%file_id, error = %db_err, "failed to decrypt file key");
+                    tracing::error!(%file_id, error = %db_err, "failed to save error on file row");
                 }
                 return Err(error.into());
             }
@@ -178,7 +201,7 @@ pub(crate) async fn function_handler(
             .iter()
             .map(|c| {
                 file_service
-                    .encrypt_chunk(&file_key, &c.file_id, c.chunk_index, &c.text)
+                    .encrypt_chunk(&file_key, &c.file_id, c.chunk_index as u32, &c.text)
                     .map(|sealed| (c.chunk_index, sealed))
                     .map_err(|e| {
                         format!(
@@ -203,7 +226,54 @@ pub(crate) async fn function_handler(
             }
         };
         // now update the file embeddings
-    }
+        let mut embeddings_by_idx: HashMap<_, _> = embeddings.into_iter().collect();
 
+        let chunk_info = encrypted_chunks
+            .into_iter()
+            .map(|(idx, sealed)| {
+                let embedding = embeddings_by_idx.remove(&idx).ok_or_else(|| {
+                    format!("missing embedding for file id: {file_id}, index: {idx}")
+                })?;
+                Ok(FileChunk {
+                    file_id,
+                    index: idx,
+                    nonce: sealed.nonce,
+                    encrypted_content: sealed.encrypted_bytes,
+                    embedding,
+                })
+            })
+            .collect::<Result<Vec<_>, String>>();
+
+        let chunks = match chunk_info {
+            Ok(c) => c,
+            Err(err) => {
+                tracing::error!("{err} for file id: {file_id}");
+                if let Err(db_err) = file_service
+                    .update_file_embedding_error(&file_id, &user_id, err.clone())
+                    .await
+                {
+                    tracing::error!(%file_id, error = %db_err, "failed to save error on file row");
+                }
+                return Err(err.into());
+            }
+        };
+
+        match file_service
+            .update_file_embeddings(chunks, &file_id, &user_id)
+            .await
+        {
+            Ok(_) => {}
+            Err(err) => {
+                tracing::error!("{err} for file id: {file_id}");
+                if let Err(db_err) = file_service
+                    .update_file_embedding_error(&file_id, &user_id, err.to_string())
+                    .await
+                {
+                    tracing::error!(%file_id, error = %db_err, "failed to save error on file row");
+                }
+                return Err(err.into());
+            }
+        };
+    }
     Ok(())
 }

@@ -176,12 +176,14 @@ impl FilesRepoTrait for FilesRepo {
     ) -> Result<Option<FileMetaData>, sqlx::Error> {
         let file: Option<FileMetaData> = sqlx::query_as(
             "
+                SELECT 
                 id,
+                original_name,
                 ext,
                 mime_type,
                 size,
                 user_id,
-                enc_key,
+                encrypted_key AS enc_key,
                 nonce,
                 enc_version
                 FROM files WHERE id = $1 AND user_id = $2",

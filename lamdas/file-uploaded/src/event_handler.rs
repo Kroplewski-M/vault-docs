@@ -119,7 +119,13 @@ pub(crate) async fn function_handler(
                 return Err(error.into());
             }
         };
-        let text = match File::extract_text(ext, &file_bytes.bytes) {
+        // pdf-extract panics on some PDFs, spawn_blocking turns the panic into an error
+        let bytes = file_bytes.bytes;
+        let extracted = tokio::task::spawn_blocking(move || File::extract_text(ext, &bytes))
+            .await
+            .unwrap_or_else(|e| Err(format!("text extraction crashed: {e}").into()));
+
+        let text = match extracted {
             Ok(str) => str,
             Err(e) => {
                 let error = format!("could not extract text for file id: {file_id}, {e}");

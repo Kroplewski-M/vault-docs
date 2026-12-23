@@ -7,7 +7,7 @@ use domain::{
         DownloadedFile, EncryptedFileMetaData, FileChunk, FileEmbeddingStatus, FileMetaData,
         FileStatus, UploadedFile, UserFile,
     },
-    helpers::{self, EncryptionHelpers},
+    helpers::EncryptionHelpers,
     models::{EncVersion, SealResult},
 };
 use uuid::Uuid;

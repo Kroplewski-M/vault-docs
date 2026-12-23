@@ -103,7 +103,7 @@ impl FilesRepoTrait for FilesRepo {
                     c.nonce,
                     c.encrypted_content,
                     c.embedding,
-                    c.index as i32,
+                    c.index,
                 )
             })
             .collect();

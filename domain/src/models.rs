@@ -25,3 +25,12 @@ pub struct DataKey {
     pub plain_text: Vec<u8>,
     pub encrypted: Vec<u8>,
 }
+
+#[derive(Debug, Clone)]
+pub struct SealResult {
+    pub encrypted_bytes: Vec<u8>,
+    pub nonce: Vec<u8>,
+}
+pub struct OpenResult {
+    pub bytes: Vec<u8>,
+}

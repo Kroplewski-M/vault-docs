@@ -1,9 +1,18 @@
 [workspace]
 resolver = "2"
-members = ["app", "db", "domain", "frontend", "server", "services"]
+members = [
+  "app",
+  "db",
+  "domain",
+  "frontend",
+  "server",
+  "services",
+  "lamdas/file-uploaded",
+]
 
 
 [workspace.dependencies]
+aes-gcm = "0.11.1"
 uuid = { version = "1.24.1", features = ["v4", "rng-rand", "serde"] }
 chrono = { version = "0.4.45", features = ["std"] }
 serde = { version = "1.0.229", features = ["derive", "rc"] }

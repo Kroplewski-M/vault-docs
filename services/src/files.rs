@@ -1,26 +1,35 @@
 use std::{path::Path, sync::Arc};
 
-use aes_gcm::{
-    Aes256Gcm, KeyInit,
-    aead::{Aead, Generate, Payload},
-};
+use aes_gcm::Aes256Gcm;
 use db::files::FilesRepoTrait;
 use domain::{
     files::{
-        DownloadedFile, EncryptedFileMetaData, FileMetaData, FileStatus, UploadedFile, UserFile,
+        DownloadedFile, EncryptedFileMetaData, FileChunk, FileEmbeddingStatus, FileMetaData,
+        FileStatus, UploadedFile, UserFile,
     },
-    models::EncVersion,
+    helpers::{self, EncryptionHelpers},
+    models::{EncVersion, SealResult},
 };
 use uuid::Uuid;
 
 use crate::{
     Error, Result, error::internal, kms::KmsServiceTrait, s3_bucket::S3BucketServiceTrait,
+    sqs::SqSServiceTrait,
 };
+fn chunk_aad(file_id: &Uuid, chunk_index: u32) -> Vec<u8> {
+    let mut aad = Vec::with_capacity(6 + 16 + 4);
+    aad.extend_from_slice(b"chunk:");
+    aad.extend_from_slice(file_id.as_bytes());
+    aad.extend_from_slice(&chunk_index.to_be_bytes());
+    aad
+}
+
 #[derive(Clone)]
 pub struct FileService {
     file_repo: Arc<dyn FilesRepoTrait>,
     s3_service: Arc<dyn S3BucketServiceTrait>,
-    kms_service: Arc<dyn KmsServiceTrait>,
+    pub kms_service: Arc<dyn KmsServiceTrait>,
+    sqs_file_service: Arc<dyn SqSServiceTrait>,
 }
 
 impl FileService {
@@ -28,12 +37,72 @@ impl FileService {
         file_repo: Arc<dyn FilesRepoTrait>,
         s3_service: Arc<dyn S3BucketServiceTrait>,
         kms_service: Arc<dyn KmsServiceTrait>,
+        sqs_file_service: Arc<dyn SqSServiceTrait>,
     ) -> Self {
         Self {
             file_repo,
             s3_service,
             kms_service,
+            sqs_file_service,
         }
+    }
+    pub async fn update_file_embedding_status(
+        &self,
+        file_id: &Uuid,
+        user_id: &Uuid,
+        status: FileEmbeddingStatus,
+    ) -> Result<()> {
+        self.file_repo
+            .update_file_embedding_status(file_id, user_id, status)
+            .await
+            .map_err(internal)
+    }
+    pub async fn update_file_embeddings(
+        &self,
+        chunks: Vec<FileChunk>,
+        file_id: &Uuid,
+        user_id: &Uuid,
+    ) -> Result<()> {
+        self.file_repo
+            .update_file_embeddings(chunks, file_id, user_id)
+            .await
+            .map_err(internal)
+    }
+    pub async fn update_file_embedding_error(
+        &self,
+        file_id: &Uuid,
+        user_id: &Uuid,
+        error: String,
+    ) -> Result<()> {
+        self.file_repo
+            .update_file_embedding_error(file_id, user_id, error)
+            .await
+            .map_err(internal)
+    }
+    pub async fn get_user_id_for_file_id(&self, file_id: &Uuid) -> Result<Option<Uuid>> {
+        self.file_repo
+            .get_user_id_for_file_id(file_id)
+            .await
+            .map_err(internal)
+    }
+    pub async fn decrypt_file(
+        &self,
+        file_id: &Uuid,
+        encrypted_file: &[u8],
+        enc_key: Vec<u8>,
+        nonce: &Vec<u8>,
+    ) -> Result<Vec<u8>> {
+        let decrypted_key = self
+            .kms_service
+            .decrypt_data_key(&file_id.to_string(), &enc_key)
+            .await
+            .map_err(internal)?;
+        let nonce = aes_gcm::aead::Nonce::<Aes256Gcm>::try_from(nonce).map_err(internal)?;
+        let data =
+            EncryptionHelpers::open(&decrypted_key, encrypted_file, &nonce, file_id.as_bytes())
+                .map_err(internal)?;
+
+        Ok(data.bytes)
     }
     pub async fn get_bytes_for_file(
         &self,
@@ -50,23 +119,16 @@ impl FileService {
             })?;
 
         let encrypted_file = self.s3_service.download(&file_data.id.to_string()).await?;
-        let decrypted_key = self
-            .kms_service
-            .decrypt_data_key(&file_data.id.to_string(), &file_data.enc_key)
+        let file_bytes = self
+            .decrypt_file(
+                &file_data.id,
+                &encrypted_file,
+                file_data.enc_key,
+                &file_data.nonce,
+            )
             .await
             .map_err(internal)?;
-        let ciphper = Aes256Gcm::new_from_slice(&decrypted_key).map_err(internal)?;
-        let nonce =
-            aes_gcm::aead::Nonce::<Aes256Gcm>::try_from(file_data.nonce).map_err(internal)?;
-        let file_bytes = ciphper
-            .decrypt(
-                &nonce,
-                Payload {
-                    msg: &encrypted_file,
-                    aad: file_data.id.as_bytes(),
-                },
-            )
-            .map_err(internal)?;
+
         Ok(DownloadedFile {
             file_name: file_data.original_name + "." + &file_data.ext,
             bytes: file_bytes,
@@ -82,30 +144,54 @@ impl FileService {
             .await
             .map_err(internal)
     }
+    // new, used by the lambda
+    pub fn encrypt_chunk(
+        &self,
+        key: &[u8],
+        file_id: &Uuid,
+        chunk_index: u32,
+        text: &str,
+    ) -> Result<SealResult> {
+        EncryptionHelpers::seal(key, text.as_bytes(), &chunk_aad(file_id, chunk_index))
+            .map_err(internal)
+    }
+
+    pub fn decrypt_chunk(
+        &self,
+        key: &[u8],
+        file_id: &Uuid,
+        chunk_index: u32,
+        ct: &[u8],
+        nonce: &[u8],
+    ) -> Result<String> {
+        let bytes = EncryptionHelpers::open(key, ct, nonce, &chunk_aad(file_id, chunk_index))
+            .map_err(internal)?;
+        String::from_utf8(bytes.bytes).map_err(internal)
+    }
     pub async fn encrypt_file(&self, bytes: &[u8], file_id: Uuid) -> Result<EncryptedFileMetaData> {
         let key = self
             .kms_service
             .generate_data_key(&file_id.to_string())
             .await
             .map_err(internal)?;
-        let nonce = aes_gcm::aead::Nonce::<Aes256Gcm>::generate();
-        let cipher = Aes256Gcm::new_from_slice(&key.plain_text).map_err(internal)?;
-        let encrypted_file = cipher
-            .encrypt(
-                &nonce,
-                Payload {
-                    msg: bytes,
-                    aad: file_id.as_bytes(),
-                },
-            )
+        let encrypted = EncryptionHelpers::seal(&key.plain_text, bytes, file_id.as_bytes())
             .map_err(internal)?;
-
         Ok(EncryptedFileMetaData {
-            bytes: encrypted_file,
-            nonce: nonce.to_vec(),
+            bytes: encrypted.encrypted_bytes,
+            nonce: encrypted.nonce,
             encryption_key: key,
             enc_version: EncVersion::V1,
         })
+    }
+    pub async fn get_file_meta_data(
+        &self,
+        file_id: &Uuid,
+        user_id: &Uuid,
+    ) -> Result<Option<FileMetaData>> {
+        self.file_repo
+            .get_file_metadata(file_id, user_id)
+            .await
+            .map_err(internal)
     }
     pub async fn upload_file(
         &self,
@@ -150,7 +236,15 @@ impl FileService {
             .upload(&file.id.to_string(), encrypted_file.bytes)
             .await
         {
-            Ok(_) => {}
+            Ok(_) => {
+                match self.sqs_file_service.send_file_uploaded(file_id).await {
+                    Ok(_) => {}
+                    Err(error) => {
+                        //TODO DELTE FILE LATER
+                        return Err(internal(error.to_string()));
+                    }
+                }
+            }
             Err(err) => {
                 self.file_repo
                     .delete_file_metadata(&file_id)
@@ -170,6 +264,10 @@ mod tests {
 
     use super::*;
     use crate::Result;
+    use aes_gcm::{
+        KeyInit,
+        aead::{Aead, Payload},
+    };
     use aws_sdk_s3::types::error::NoSuchBucket;
     use db::{
         files::FilesRepo,
@@ -235,11 +333,38 @@ mod tests {
         }
     }
 
+    #[derive(Default)]
+    struct FakeSqs {
+        fail: bool,
+        sent: Mutex<Vec<Uuid>>, // file_ids passed to send_file_uploaded
+    }
+
+    #[async_trait::async_trait]
+    impl SqSServiceTrait for FakeSqs {
+        async fn send_file_uploaded(
+            &self,
+            file_id: Uuid,
+        ) -> std::result::Result<(), aws_sdk_sqs::Error> {
+            self.sent.lock().unwrap().push(file_id);
+            if self.fail {
+                return Err(aws_sdk_sqs::Error::QueueDoesNotExist(
+                    aws_sdk_sqs::types::error::QueueDoesNotExist::builder().build(),
+                ));
+            }
+            Ok(())
+        }
+    }
+
     fn service(pool: PgPool, s3: Arc<FakeS3>) -> FileService {
+        service_with_sqs(pool, s3, Arc::new(FakeSqs::default()))
+    }
+
+    fn service_with_sqs(pool: PgPool, s3: Arc<FakeS3>, sqs: Arc<FakeSqs>) -> FileService {
         FileService::new(
             Arc::new(FilesRepo::new(pool)),
             s3,
             Arc::new(FakeKms::default()),
+            sqs,
         )
     }
 
@@ -381,6 +506,32 @@ mod tests {
         assert_eq!(decrypt(meta.id.as_bytes()).unwrap(), TEXT_BYTES);
         // ciphertext is bound to its file id
         assert!(decrypt(Uuid::new_v4().as_bytes()).is_err());
+    }
+
+    #[sqlx::test(migrations = "../migrations")]
+    async fn successful_upload_sends_file_id_to_queue(pool: PgPool) {
+        let sqs = Arc::new(FakeSqs::default());
+        let meta = service_with_sqs(pool.clone(), Arc::new(FakeS3::default()), sqs.clone())
+            .upload_file(user(&pool).await, "notes.md".into(), TEXT_BYTES)
+            .await
+            .unwrap();
+
+        assert_eq!(*sqs.sent.lock().unwrap(), vec![meta.id]);
+    }
+
+    #[sqlx::test(migrations = "../migrations")]
+    async fn s3_failure_does_not_send_to_queue(pool: PgPool) {
+        let s3 = Arc::new(FakeS3 {
+            fail: true,
+            ..Default::default()
+        });
+        let sqs = Arc::new(FakeSqs::default());
+        service_with_sqs(pool.clone(), s3, sqs.clone())
+            .upload_file(user(&pool).await, "notes.md".into(), TEXT_BYTES)
+            .await
+            .unwrap_err();
+
+        assert!(sqs.sent.lock().unwrap().is_empty());
     }
 
     #[sqlx::test(migrations = "../migrations")]

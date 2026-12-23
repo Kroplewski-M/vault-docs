@@ -1,4 +1,4 @@
-use std::fmt;
+use std::{error::Error, fmt};
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -16,6 +16,27 @@ pub enum FileFormat {
     Pdf,
     Md,
     Txt,
+}
+
+pub struct File {}
+impl File {
+    pub fn extract_text(
+        format: FileFormat,
+        bytes: &[u8],
+    ) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
+        match format {
+            FileFormat::Md | FileFormat::Txt => Ok(String::from_utf8_lossy(bytes).into_owned()),
+            FileFormat::Pdf => Ok(pdf_extract::extract_text_from_mem(bytes)?),
+        }
+    }
+    pub fn get_file_format(format: String) -> Option<FileFormat> {
+        match format.to_lowercase().as_str() {
+            "pdf" => Some(FileFormat::Pdf),
+            "txt" => Some(FileFormat::Txt),
+            "md" => Some(FileFormat::Md),
+            _ => None,
+        }
+    }
 }
 
 /// What the file's bytes actually contain. Several formats can share a kind
@@ -76,6 +97,7 @@ impl FileFormat {
         }
     }
 }
+
 impl fmt::Display for FileFormat {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, ".{}", self.extension())
@@ -262,6 +284,28 @@ pub struct FileUploadResult {
     pub file: Option<UserFile>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "sqlx", derive(sqlx::Type))]
+#[cfg_attr(
+    feature = "sqlx",
+    sqlx(type_name = "file_status", rename_all = "lowercase")
+)]
+#[serde(rename_all = "lowercase")]
+pub enum FileEmbeddingStatus {
+    Pending,
+    Indexing,
+    Indexed,
+    Failed,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "sqlx", derive(sqlx::FromRow))]
+pub struct FileChunk {
+    pub file_id: Uuid,
+    pub index: i32,
+    pub encrypted_content: Vec<u8>,
+    pub nonce: Vec<u8>,
+    pub embedding: Vec<f32>,
+}
 #[cfg(test)]
 mod tests {
     use super::*;

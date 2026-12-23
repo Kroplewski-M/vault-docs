@@ -1,8 +1,64 @@
+use std::error::Error;
+
+use aes_gcm::{
+    Aes256Gcm, KeyInit,
+    aead::{Aead, Generate, Payload},
+};
+
+use crate::models::{OpenResult, SealResult};
+
 pub fn format_size(bytes: i64) -> String {
     match bytes {
         b if b < 1024 => format!("{b} B"),
         b if b < 1024 * 1024 => format!("{:.1} KB", b as f64 / 1024.0),
         b => format!("{:.1} MB", b as f64 / (1024.0 * 1024.0)),
+    }
+}
+#[derive(Debug)]
+pub enum EncryptionError {
+    EncryptError(String),
+    DecryptError(String),
+}
+impl std::fmt::Display for EncryptionError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::EncryptError(msg) => write!(f, "encryption failed: {msg}"),
+            Self::DecryptError(msg) => write!(f, "decryption failed: {msg}"),
+        }
+    }
+}
+impl Error for EncryptionError {}
+
+pub struct EncryptionHelpers {}
+
+impl EncryptionHelpers {
+    pub fn seal(key: &[u8], msg: &[u8], aad: &[u8]) -> Result<SealResult, EncryptionError> {
+        let cipher = Aes256Gcm::new_from_slice(key)
+            .map_err(|e| EncryptionError::EncryptError(e.to_string()))?;
+        let nonce = aes_gcm::aead::Nonce::<Aes256Gcm>::generate();
+        let ct = cipher
+            .encrypt(&nonce, Payload { msg, aad })
+            .map_err(|_| EncryptionError::EncryptError("aes-gcm encrypt failed".into()))?;
+        Ok(SealResult {
+            encrypted_bytes: ct,
+            nonce: nonce.to_vec(),
+        })
+    }
+
+    pub fn open(
+        key: &[u8],
+        ct: &[u8],
+        nonce: &[u8],
+        aad: &[u8],
+    ) -> Result<OpenResult, EncryptionError> {
+        let cipher = Aes256Gcm::new_from_slice(key)
+            .map_err(|e| EncryptionError::DecryptError(e.to_string()))?;
+        let nonce = aes_gcm::aead::Nonce::<Aes256Gcm>::try_from(nonce)
+            .map_err(|e| EncryptionError::EncryptError(e.to_string()))?;
+        let result = cipher
+            .decrypt(&nonce, Payload { msg: ct, aad })
+            .map_err(|e| EncryptionError::DecryptError(e.to_string()))?;
+        Ok(OpenResult { bytes: result })
     }
 }
 

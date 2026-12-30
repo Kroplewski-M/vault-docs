@@ -38,23 +38,33 @@ async fn main() {
     let leptos_options = config.leptos_options.clone();
     let addr = leptos_options.site_addr;
 
-    let pool = db::init_pool(config.database_url.as_str())
+    let database = db::Database::connect(config.database_url.as_str(), true, 10)
         .await
         .expect("failed to connect to db");
 
-    db::migrate(&pool).await.expect("failed to run migrations");
+    //IAM tokens last 15 mins, give a new token every 10 mins
+    let refresher = database.clone();
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(600));
+        loop {
+            tick.tick().await;
+            if let Err(e) = refresher.refresh_token().await {
+                eprintln!("failed to refresh db token: {e}");
+            }
+        }
+    });
 
-    let users = UserService::new(UserRepo::new(pool.clone()));
+    let users = UserService::new(UserRepo::new(database.pool.clone()));
     let s3_service = S3BucketService::new(config.s3_config.bucket_name.clone()).await;
     let sqs_file_queue = SqSService::new(config.sqs_file_queue.queue_url.clone()).await;
     let kms_service = Kms::new(config.kms_config.key_name.clone()).await;
     let file_service = FileService::new(
-        Arc::new(FilesRepo::new(pool.clone())),
+        Arc::new(FilesRepo::new(database.pool.clone())),
         Arc::new(s3_service),
         Arc::new(kms_service),
         Arc::new(sqs_file_queue),
     );
-    let session = SessionService::new(SessionRepo::new(pool)); // pool stops here
+    let session = SessionService::new(SessionRepo::new(database.pool)); // pool stops here
     let auth = AuthService::new(&config.cognito, users.clone(), session.clone()).await;
 
     let state = AppState {
